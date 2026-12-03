@@ -465,15 +465,15 @@ module container_types
     procedure, private, pass(lhs) :: set_eq
     generic, public               :: operator(/=) => set_ne
     procedure, private, pass(lhs) :: set_ne
-    generic, public               :: operator(<=) => set_is_subset
+    generic, public               :: operator(<=) => is_subset
     generic, public               :: operator(<)  => set_is_proper_subset
     procedure, private, pass(lhs) :: set_is_proper_subset
-    generic, public               :: operator(>=) => set_is_superset
+    generic, public               :: operator(>=) => is_superset
     generic, public               :: operator(>)  => set_is_proper_superset
     procedure, private, pass(lhs) :: set_is_proper_superset
-    generic, public               :: operator(+)  => set_union
-    generic, public               :: operator(*)  => set_intersection
-    generic, public               :: operator(-)  => set_difference
+    generic, public               :: operator(+)  => union
+    generic, public               :: operator(*)  => intersection
+    generic, public               :: operator(-)  => difference
 
     !--- DTIO ---
     generic, public               :: write(formatted) => set_write_formatted

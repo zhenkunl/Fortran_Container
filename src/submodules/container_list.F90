@@ -25,10 +25,70 @@ contains
 
   !--- Constructors ---
 
-  module pure function list_empty() result(res)
+  module function list_empty() result(res)
     type(list_t) :: res
     res%size_ = 0
   end function list_empty
+
+  module function list_get_int(self, idx, default) result(val)
+    class(list_t), intent(in)         :: self
+    integer, intent(in)               :: idx
+    integer(i4), intent(in), optional :: default
+    integer(i4)                       :: val
+    type(any_t)                       :: item
+    item = self%at(idx)
+    val = item%as_int(default)
+  end function list_get_int
+
+  module function list_get_int64(self, idx, default) result(val)
+    class(list_t), intent(in)         :: self
+    integer, intent(in)               :: idx
+    integer(i8), intent(in), optional :: default
+    integer(i8)                       :: val
+    type(any_t)                       :: item
+    item = self%at(idx)
+    val = item%as_int64(default)
+  end function list_get_int64
+
+  module function list_get_real(self, idx, default) result(val)
+    class(list_t), intent(in)      :: self
+    integer, intent(in)            :: idx
+    real(r4), intent(in), optional :: default
+    real(r4)                       :: val
+    type(any_t)                    :: item
+    item = self%at(idx)
+    val = item%as_real(default)
+  end function list_get_real
+
+  module function list_get_real64(self, idx, default) result(val)
+    class(list_t), intent(in)      :: self
+    integer, intent(in)            :: idx
+    real(r8), intent(in), optional :: default
+    real(r8)                       :: val
+    type(any_t)                    :: item
+    item = self%at(idx)
+    val = item%as_real64(default)
+  end function list_get_real64
+
+  module function list_get_logical_fn(self, idx, default) result(val)
+    class(list_t), intent(in)     :: self
+    integer, intent(in)           :: idx
+    logical, intent(in), optional :: default
+    logical                       :: val
+    type(any_t)                   :: item
+    item = self%at(idx)
+    val = item%as_logical(default)
+  end function list_get_logical_fn
+
+  module function list_get_str(self, idx, default) result(val)
+    class(list_t), intent(in)              :: self
+    integer, intent(in)                    :: idx
+    character(len=*), intent(in), optional :: default
+    type(string_t)                         :: val
+    type(any_t)                            :: item
+    item = self%at(idx)
+    val = item%as_string(default)
+  end function list_get_str
 
   module function list_from_any_arr(items) result(res)
     type(any_t), intent(in) :: items(:)

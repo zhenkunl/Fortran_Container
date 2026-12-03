@@ -112,7 +112,7 @@ jobs:
             tup = tuple_of('a', 42)
             call lst%append(tup)
             if (lst%len() /= 4) error stop 1
-            if (lst%at(1)%as_int() /= 1) error stop 2
+            if (lst%get_int(1) /= 1) error stop 2
             print '(dt)', lst
           end program
           EOF

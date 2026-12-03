@@ -9,9 +9,70 @@ contains
 
   !--- Constructors ---
 
-  module pure function tuple_empty() result(res)
+  module function tuple_empty() result(res)
     type(tuple_t) :: res
+    if (allocated(res%data_)) deallocate(res%data_)
   end function tuple_empty
+
+  module function tuple_get_int(self, idx, default) result(val)
+    class(tuple_t), intent(in)        :: self
+    integer, intent(in)               :: idx
+    integer(i4), intent(in), optional :: default
+    integer(i4)                       :: val
+    type(any_t)                       :: item
+    item = self%at(idx)
+    val = item%as_int(default)
+  end function tuple_get_int
+
+  module function tuple_get_int64(self, idx, default) result(val)
+    class(tuple_t), intent(in)        :: self
+    integer, intent(in)               :: idx
+    integer(i8), intent(in), optional :: default
+    integer(i8)                       :: val
+    type(any_t)                       :: item
+    item = self%at(idx)
+    val = item%as_int64(default)
+  end function tuple_get_int64
+
+  module function tuple_get_real(self, idx, default) result(val)
+    class(tuple_t), intent(in)     :: self
+    integer, intent(in)            :: idx
+    real(r4), intent(in), optional :: default
+    real(r4)                       :: val
+    type(any_t)                    :: item
+    item = self%at(idx)
+    val = item%as_real(default)
+  end function tuple_get_real
+
+  module function tuple_get_real64(self, idx, default) result(val)
+    class(tuple_t), intent(in)     :: self
+    integer, intent(in)            :: idx
+    real(r8), intent(in), optional :: default
+    real(r8)                       :: val
+    type(any_t)                    :: item
+    item = self%at(idx)
+    val = item%as_real64(default)
+  end function tuple_get_real64
+
+  module function tuple_get_logical_fn(self, idx, default) result(val)
+    class(tuple_t), intent(in)    :: self
+    integer, intent(in)           :: idx
+    logical, intent(in), optional :: default
+    logical                       :: val
+    type(any_t)                   :: item
+    item = self%at(idx)
+    val = item%as_logical(default)
+  end function tuple_get_logical_fn
+
+  module function tuple_get_str(self, idx, default) result(val)
+    class(tuple_t), intent(in)             :: self
+    integer, intent(in)                    :: idx
+    character(len=*), intent(in), optional :: default
+    type(string_t)                         :: val
+    type(any_t)                            :: item
+    item = self%at(idx)
+    val = item%as_string(default)
+  end function tuple_get_str
 
   module function tuple_from_any_arr(items) result(res)
     type(any_t), intent(in) :: items(:)

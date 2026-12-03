@@ -3,7 +3,7 @@ program test_tuple
   use iso_fortran_env, only: i4 => int32, r8 => real64
   use string, only: string_t
   use unittest, only: unittest_t
-  use container, only: any_t, any, list_t, tuple_t, list_of, tuple, tuple_of, &
+  use container, only: any_t, list_t, tuple_t, list_of, tuple, tuple_of, &
                        CONTAINER_OK, CONTAINER_ERR_INDEX, CONTAINER_ERR_UNPACK, &
                        CONTAINER_ERR_UNHASHABLE
   implicit none
@@ -11,7 +11,7 @@ program test_tuple
   type(unittest_t)   :: t
   type(tuple_t)      :: tup, tup2, sl
   type(list_t)       :: lst
-  type(any_t)        :: a, b, c
+  type(any_t)        :: a, b, c, item
   integer            :: st, iv
   real(r8)           :: rv
   character(len=128) :: buf
@@ -30,9 +30,11 @@ program test_tuple
 
   tup = tuple_of(1, 'two', 3.5_r8)
   EXPECT_EQ(t, tup%len(), 3)
-  EXPECT_EQ(t, tup%front()%as_int(), 1)
-  EXPECT_NEAR(t, tup%back()%as_real64(), 3.5_r8)
-  EXPECT_EQ(t, tup%at(-2)%as_string(), string_t('two'))
+  item = tup%front()
+  EXPECT_EQ(t, item%as_int(), 1)
+  item = tup%back()
+  EXPECT_NEAR(t, item%as_real64(), 3.5_r8)
+  EXPECT_EQ(t, tup%get_str(-2), string_t('two'))
 
   tup2 = tuple([10_i4, 20_i4, 30_i4])
   EXPECT_TRUE(t, tup2 == tuple_of(10, 20, 30))

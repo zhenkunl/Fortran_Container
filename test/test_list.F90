@@ -9,9 +9,9 @@ program test_list
   implicit none
 
   type(unittest_t)  :: t
-  type(list_t)      :: lst, lst2, sl, cp, inner
+  type(list_t)      :: lst, lst2, sl, cp, inner, empty_mul
   type(tuple_t)     :: tup
-  type(any_t)       :: popped
+  type(any_t)       :: popped, item
   integer           :: st, iv, i
   real(r8)          :: rv
   type(string_t)    :: sv
@@ -28,19 +28,21 @@ program test_list
   lst = list_of(1, 'two', 3.5_r8, .true.)
   EXPECT_EQ(t, lst%len(), 4)
   EXPECT_FALSE(t, lst%is_empty())
-  EXPECT_EQ(t, lst%at(1)%as_int(), 1)
-  EXPECT_EQ(t, lst%at(2)%as_string(), string_t('two'))
-  EXPECT_NEAR(t, lst%at(3)%as_real64(), 3.5_r8)
-  EXPECT_TRUE(t, lst%at(4)%as_logical())
+  EXPECT_EQ(t, lst%get_int(1), 1)
+  EXPECT_EQ(t, lst%get_str(2), string_t('two'))
+  EXPECT_NEAR(t, lst%get_real64(3), 3.5_r8)
+  EXPECT_TRUE(t, lst%get_logical(4))
 
   lst2 = list([10_i4, 20_i4, 30_i4])
   EXPECT_EQ(t, lst2%len(), 3)
-  EXPECT_EQ(t, lst2%front()%as_int(), 10)
-  EXPECT_EQ(t, lst2%back()%as_int(), 30)
+  item = lst2%front()
+  EXPECT_EQ(t, item%as_int(), 10)
+  item = lst2%back()
+  EXPECT_EQ(t, item%as_int(), 30)
 
   lst2 = list([any(1), any('x'), any(2.5_r8)])
   EXPECT_EQ(t, lst2%len(), 3)
-  EXPECT_NEAR(t, lst2%at(-1)%as_real64(), 2.5_r8)
+  EXPECT_NEAR(t, lst2%get_real64(-1), 2.5_r8)
   call t%end_case()
 
   !--- 2. Append, insert, set, pop, remove, erase, clear ---
@@ -53,8 +55,8 @@ program test_list
   end do
   EXPECT_EQ(t, lst%len(), 20)
   EXPECT_GE(t, lst%capacity(), 20)
-  EXPECT_EQ(t, lst%at(-1)%as_int(), 20)
-  EXPECT_EQ(t, lst%at(-20)%as_int(), 1)
+  EXPECT_EQ(t, lst%get_int(-1), 20)
+  EXPECT_EQ(t, lst%get_int(-20), 1)
 
   ! Out-of-bounds safe get/set
   call lst%get(99, iv, st)
@@ -71,7 +73,8 @@ program test_list
 
   call lst%set(-1, 99, st)
   EXPECT_EQ(t, st, CONTAINER_OK)
-  EXPECT_EQ(t, lst%back()%as_int(), 99)
+  item = lst%back()
+  EXPECT_EQ(t, item%as_int(), 99)
 
   ! Pop default (back) and indexed
   call lst%pop(val=popped, stat=st)
@@ -165,7 +168,8 @@ program test_list
   EXPECT_TRUE(t, lst == list_of(1, 2, 3, 4))
   EXPECT_TRUE(t, list_of(0) * 3 == list_of(0, 0, 0))
   EXPECT_TRUE(t, 2 * list_of('x', 'y') == list_of('x', 'y', 'x', 'y'))
-  EXPECT_TRUE(t, (list_of(1, 2) * 0)%is_empty())
+  empty_mul = list_of(1, 2) * 0
+  EXPECT_TRUE(t, empty_mul%is_empty())
 
   EXPECT_TRUE(t, list_of(1, 2) < list_of(1, 3))
   EXPECT_TRUE(t, list_of(1, 2) < list_of(1, 2, 0))

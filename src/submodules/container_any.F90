@@ -114,8 +114,9 @@ contains
     end select
   end function any
 
-  module pure function none_val() result(res)
+  module function none_val() result(res)
     type(any_t) :: res
+    if (allocated(res%val_)) deallocate(res%val_)
   end function none_val
 
   !--- Value assignment ---

@@ -712,18 +712,25 @@ contains
   recursive subroutine tuple_assign_impl(lhs, rhs)
     class(tuple_t), intent(inout) :: lhs
     class(tuple_t), intent(in)    :: rhs
-    type(any_t), allocatable      :: tmp(:)
     integer                       :: n, i
 
     n = rhs%len()
-    if (n > 0) then
-      allocate(tmp(n))
-      do i = 1, n
-        tmp(i) = rhs%data_(i)
-      end do
-      call move_alloc(tmp, lhs%data_)
-    else
+    if (n <= 0) then
       if (allocated(lhs%data_)) deallocate(lhs%data_)
+    else if (.not. allocated(lhs%data_)) then
+      allocate(lhs%data_(n))
+      do i = 1, n
+        lhs%data_(i) = rhs%data_(i)
+      end do
+    else
+      block
+        type(any_t), allocatable :: tmp(:)
+        allocate(tmp(n))
+        do i = 1, n
+          tmp(i) = rhs%data_(i)
+        end do
+        call move_alloc(tmp, lhs%data_)
+      end block
     end if
   end subroutine tuple_assign_impl
 

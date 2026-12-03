@@ -180,13 +180,17 @@ contains
   recursive subroutine any_assign_impl(lhs, rhs)
     class(any_t), intent(inout) :: lhs
     class(any_t), intent(in)    :: rhs
-    class(*), allocatable       :: tmp
 
-    if (allocated(rhs%val_)) then
-      call any_box_raw(tmp, rhs%val_)
-      call move_alloc(tmp, lhs%val_)
-    else
+    if (.not. allocated(rhs%val_)) then
       if (allocated(lhs%val_)) deallocate(lhs%val_)
+    else if (.not. allocated(lhs%val_)) then
+      call any_box_raw(lhs%val_, rhs%val_)
+    else
+      block
+        class(*), allocatable :: tmp
+        call any_box_raw(tmp, rhs%val_)
+        call move_alloc(tmp, lhs%val_)
+      end block
     end if
   end subroutine any_assign_impl
 

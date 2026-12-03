@@ -147,6 +147,7 @@ contains
     integer, intent(out), optional :: stat
 
     call self%clear()
+    if (allocated(self%data_)) deallocate(self%data_)
     if (present(maxlen)) then
       if (maxlen < 0) then
         if (present(stat)) stat = CONTAINER_ERR_VALUE
@@ -353,7 +354,9 @@ contains
 
     if (self%maxlen_ > 0 .and. self%size_ == self%maxlen_) then
       cap = size(self%data_)
-      self%data_(self%head_) = any(val)
+      tail = mod(self%head_ - 1 + self%size_, cap) + 1
+      if (tail /= self%head_) call self%data_(self%head_)%clear()
+      self%data_(tail) = any(val)
       self%head_ = mod(self%head_, cap) + 1
       return
     end if
@@ -369,14 +372,16 @@ contains
   module subroutine deque_append_left(self, val)
     class(deque_t), intent(inout) :: self
     class(*), intent(in)          :: val
-    integer                       :: cap
+    integer                       :: cap, old_tail
 
     if (self%maxlen_ == 0) return
 
     if (self%maxlen_ > 0 .and. self%size_ == self%maxlen_) then
       cap = size(self%data_)
+      old_tail = deque_slot(self, self%size_)
       self%head_ = self%head_ - 1
       if (self%head_ < 1) self%head_ = cap
+      if (old_tail /= self%head_) call self%data_(old_tail)%clear()
       self%data_(self%head_) = any(val)
       return
     end if

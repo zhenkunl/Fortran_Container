@@ -1,7 +1,7 @@
 !> Private helper utilities for indexing, slicing, overflow-safe 61-bit hashing,
 !> geometric capacity sizing, and Python-style string quoting.
 submodule (container_types) container_helpers
-  use string, only: string_t_ifx_ => string_t
+  use string_type, only: string_t_ifx_ => string_t
   implicit none
 
   integer(i8), parameter :: MASK30 = 1073741823_i8          ! 2^30 - 1

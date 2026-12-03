@@ -10,10 +10,11 @@ module container_types
 #ifdef FORTRAN_CONTAINER_HAS_REAL128
   use iso_fortran_env, only: r16 => real128
 #endif
-  use string, only: string_t
+  use string_type, only: string_t
   implicit none
   private
 
+  public :: string_t
   public :: hashable_t, any_t, list_t, tuple_t, dict_t, set_t, deque_t, stack_t, queue_t
   public :: any, none_val, list, list_of, tuple, tuple_of, dict, set, set_of, deque, deque_of
   public :: CONTAINER_OK, CONTAINER_ERR_INDEX, CONTAINER_ERR_KEY, &

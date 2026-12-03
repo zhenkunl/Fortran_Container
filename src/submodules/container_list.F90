@@ -1,6 +1,5 @@
 !> Submodule implementing mutable Python-like dynamic sequence `list_t`.
 submodule (container_types) container_list
-  use string, only: string_t_ifx_ => string_t
   implicit none
 
 contains

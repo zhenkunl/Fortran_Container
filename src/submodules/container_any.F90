@@ -1,7 +1,7 @@
 !> Submodule implementing `any_t` dynamic value boxing, typed extraction,
 !> comparisons, hashing, Python-style `repr`/`str`, and DTIO.
 submodule (container_types) container_any
-  use string, only: string_t_ifx_ => string_t
+  use string_type, only: string_t_ifx_ => string_t
   implicit none
 
   integer(i8), parameter :: TAG_NONE     = 101_i8
@@ -93,9 +93,34 @@ contains
     real(r8), intent(in) :: x
     type(string_t)       :: s
     character(len=64)    :: buf
+    integer              :: n, dot_pos, exp_pos
 
     write(buf, '(g0)') x
-    s = string_t(trim(adjustl(buf)))
+    buf = adjustl(buf)
+    n = len_trim(buf)
+    dot_pos = index(buf(1:n), '.')
+    exp_pos = scan(buf(1:n), 'eEdD')
+    if (dot_pos > 0 .and. exp_pos == 0) then
+      do while (n > dot_pos + 1 .and. buf(n:n) == '0')
+        n = n - 1
+      end do
+      if (n == dot_pos) then
+        n = n + 1
+        buf(n:n) = '0'
+      end if
+    end if
+    if (n >= 1) then
+      if (buf(1:1) == '.') then
+        s = string_t('0' // buf(1:n))
+        return
+      else if (n >= 2) then
+        if (buf(1:2) == '-.') then
+          s = string_t('-0.' // buf(3:n))
+          return
+        end if
+      end if
+    end if
+    s = string_t(buf(1:n))
   end function format_real64
 
   recursive subroutine any_box_raw(dst, val)

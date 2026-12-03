@@ -1,6 +1,5 @@
 !> Submodule implementing immutable Python-like sequence `tuple_t`.
 submodule (container_types) container_tuple
-  use string, only: string_t_ifx_ => string_t
   implicit none
 
   integer(i8), parameter :: TAG_TUPLE = 709_i8

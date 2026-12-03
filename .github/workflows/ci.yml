@@ -73,7 +73,7 @@ jobs:
             exit 1
           fi
           if ! ctest --test-dir build-debug --output-on-failure -V 2>&1 | tee test-debug.log; then
-            grep -E 'FAIL|Error|error|STOP|Assertion' test-debug.log | head -n 30 | while IFS= read -r line; do
+            grep -E 'FAIL|Error|error|STOP|Assertion|Program received|#[0-9]|Case |at /' test-debug.log | head -n 40 | while IFS= read -r line; do
               echo "::error::${line}"
             done
             exit 1

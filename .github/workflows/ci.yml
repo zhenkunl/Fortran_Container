@@ -62,15 +62,27 @@ jobs:
       - name: Configure, build, and test (Debug)
         shell: bash
         run: |
+          set -o pipefail
           cmake -B build-debug \
             -DCMAKE_BUILD_TYPE=Debug \
             -DBUILD_TESTING=ON
-          cmake --build build-debug -j
-          ctest --test-dir build-debug --output-on-failure -V
+          if ! cmake --build build-debug -j 2>&1 | tee build-debug.log; then
+            grep -E 'Error|error|Fatal|fatal|undefined|remark' build-debug.log | head -n 30 | while IFS= read -r line; do
+              echo "::error::${line}"
+            done
+            exit 1
+          fi
+          if ! ctest --test-dir build-debug --output-on-failure -V 2>&1 | tee test-debug.log; then
+            grep -E 'FAIL|Error|error|STOP|Assertion' test-debug.log | head -n 30 | while IFS= read -r line; do
+              echo "::error::${line}"
+            done
+            exit 1
+          fi
 
       - name: Configure, build, and test (Release)
         shell: bash
         run: |
+          set -o pipefail
           cmake -B build-release \
             -DCMAKE_BUILD_TYPE=Release \
             -DBUILD_TESTING=ON

@@ -1182,68 +1182,67 @@ contains
 
   !--- Formatting (repr / str / DTIO) ---
 
-  recursive subroutine any_repr_impl(self, s)
-    class(any_t), intent(in)    :: self
-    type(string_t), intent(out) :: s
-    real(r8)                    :: rv
-    complex(r8)                 :: cv
-    logical                     :: ok
+  module recursive subroutine any_append_repr(self, buf)
+    class(any_t), intent(in)      :: self
+    type(string_t), intent(inout) :: buf
+    real(r8)                      :: rv
+    complex(r8)                   :: cv
+    logical                       :: ok
 
     if (.not. allocated(self%val_)) then
-      s = 'None'
+      call buf%append('None')
       return
     end if
 
     call extract_real64(self, rv, ok)
     if (ok) then
-      s = format_real64(rv)
+      call buf%append(format_real64(rv))
       return
     end if
 
     call extract_complex64(self, cv, ok)
     if (ok) then
-      s = '(' // format_real64(real(cv, r8)) // ', ' // format_real64(aimag(cv)) // ')'
+      call buf%append('(')
+      call buf%append(format_real64(real(cv, r8)))
+      call buf%append(', ')
+      call buf%append(format_real64(aimag(cv)))
+      call buf%append(')')
       return
     end if
 
     select type (v => self%val_)
     type is (integer(i1))
-      s = string_t(v)
+      call buf%append(string_t(v))
     type is (integer(i2))
-      s = string_t(v)
+      call buf%append(string_t(v))
     type is (integer(i4))
-      s = string_t(v)
+      call buf%append(string_t(v))
     type is (integer(i8))
-      s = string_t(v)
+      call buf%append(string_t(v))
     type is (logical)
       if (v) then
-        s = 'True'
+        call buf%append('True')
       else
-        s = 'False'
+        call buf%append('False')
       end if
     type is (string_t)
-      s = quote_repr_string(v%char())
+      call buf%append(quote_repr_string(v%char()))
     type is (list_t)
-      call list_repr_sub(v, s)
+      call list_append_repr(v, buf)
     type is (tuple_t)
-      call tuple_repr_sub(v, s)
+      call tuple_append_repr(v, buf)
     class is (hashable_t)
-      s = v%repr()
+      call buf%append(v%repr())
     class default
-      s = '<object>'
+      call buf%append('<object>')
     end select
-  end subroutine any_repr_impl
-
-  module recursive subroutine any_repr_sub(self, s)
-    class(any_t), intent(in)    :: self
-    type(string_t), intent(out) :: s
-    call any_repr_impl(self, s)
-  end subroutine any_repr_sub
+  end subroutine any_append_repr
 
   module recursive function any_repr(self) result(s)
     class(any_t), intent(in) :: self
     type(string_t)           :: s
-    call any_repr_impl(self, s)
+    s = ''
+    call any_append_repr(self, s)
   end function any_repr
 
   module recursive function any_str(self) result(s)
@@ -1257,7 +1256,8 @@ contains
         return
       end select
     end if
-    call any_repr_impl(self, s)
+    s = ''
+    call any_append_repr(self, s)
   end function any_str
 
   module subroutine any_clear(self)
@@ -1275,7 +1275,8 @@ contains
     type(string_t)                  :: txt
     character(len=64)               :: fmt_str
 
-    call any_repr_sub(dtv, txt)
+    txt = ''
+    call any_append_repr(dtv, txt)
     iostat = 0
     if (len(iotype) >= 2) then
       if (iotype(1:2) == 'DT' .and. size(v_list) >= 1) then

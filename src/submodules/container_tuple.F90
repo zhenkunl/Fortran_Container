@@ -685,41 +685,30 @@ contains
     if (present(stat)) stat = CONTAINER_OK
   end function tuple_hash
 
-  recursive subroutine tuple_repr_impl(self, s)
-    class(tuple_t), intent(in)  :: self
-    type(string_t), intent(out) :: s
-    integer                     :: n, i
-    type(string_t)              :: elem_s
+  module recursive subroutine tuple_append_repr(self, buf)
+    class(tuple_t), intent(in)    :: self
+    type(string_t), intent(inout) :: buf
+    integer                       :: n, i
 
     n = self%len()
-    if (n == 0) then
-      s = '()'
-      return
-    else if (n == 1) then
-      call any_repr_sub(self%data_(1), elem_s)
-      s = '(' // elem_s // ',)'
-      return
+    call buf%append('(')
+    if (n == 1) then
+      call any_append_repr(self%data_(1), buf)
+      call buf%append(',')
+    else
+      do i = 1, n
+        if (i > 1) call buf%append(', ')
+        call any_append_repr(self%data_(i), buf)
+      end do
     end if
-
-    s = '('
-    do i = 1, n
-      if (i > 1) call s%append(', ')
-      call any_repr_sub(self%data_(i), elem_s)
-      call s%append(elem_s)
-    end do
-    call s%append(')')
-  end subroutine tuple_repr_impl
-
-  module recursive subroutine tuple_repr_sub(self, s)
-    class(tuple_t), intent(in)  :: self
-    type(string_t), intent(out) :: s
-    call tuple_repr_impl(self, s)
-  end subroutine tuple_repr_sub
+    call buf%append(')')
+  end subroutine tuple_append_repr
 
   module recursive function tuple_repr(self) result(s)
     class(tuple_t), intent(in) :: self
     type(string_t)             :: s
-    call tuple_repr_impl(self, s)
+    s = ''
+    call tuple_append_repr(self, s)
   end function tuple_repr
 
   !--- Operators ---
@@ -893,7 +882,8 @@ contains
     type(string_t)                  :: txt
     character(len=64)               :: fmt_str
 
-    call tuple_repr_sub(dtv, txt)
+    txt = ''
+    call tuple_append_repr(dtv, txt)
     iostat = 0
     if (len(iotype) >= 2) then
       if (iotype(1:2) == 'DT' .and. size(v_list) >= 1) then

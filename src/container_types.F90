@@ -733,10 +733,10 @@ module container_types
       integer(i8)                    :: h
     end function any_hash
 
-    module recursive subroutine any_repr_sub(self, s)
-      class(any_t), intent(in)    :: self
-      type(string_t), intent(out) :: s
-    end subroutine any_repr_sub
+    module recursive subroutine any_append_repr(self, buf)
+      class(any_t), intent(in)      :: self
+      type(string_t), intent(inout) :: buf
+    end subroutine any_append_repr
 
     module recursive function any_repr(self) result(s)
       class(any_t), intent(in) :: self
@@ -1119,10 +1119,10 @@ module container_types
       type(tuple_t)             :: res
     end function list_to_tuple
 
-    module recursive subroutine list_repr_sub(self, s)
-      class(list_t), intent(in)   :: self
-      type(string_t), intent(out) :: s
-    end subroutine list_repr_sub
+    module recursive subroutine list_append_repr(self, buf)
+      class(list_t), intent(in)     :: self
+      type(string_t), intent(inout) :: buf
+    end subroutine list_append_repr
 
     module recursive function list_repr(self) result(s)
       class(list_t), intent(in) :: self
@@ -1485,10 +1485,10 @@ module container_types
       integer(i8)                    :: h
     end function tuple_hash
 
-    module recursive subroutine tuple_repr_sub(self, s)
-      class(tuple_t), intent(in)  :: self
-      type(string_t), intent(out) :: s
-    end subroutine tuple_repr_sub
+    module recursive subroutine tuple_append_repr(self, buf)
+      class(tuple_t), intent(in)    :: self
+      type(string_t), intent(inout) :: buf
+    end subroutine tuple_append_repr
 
     module recursive function tuple_repr(self) result(s)
       class(tuple_t), intent(in) :: self

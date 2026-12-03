@@ -184,7 +184,8 @@ contains
 
     if (allocated(rhs%val_)) then
       call any_box_raw(tmp, rhs%val_)
-      call move_alloc(tmp, lhs%val_)
+      if (allocated(lhs%val_)) deallocate(lhs%val_)
+      call any_box_raw(lhs%val_, tmp)
     else
       if (allocated(lhs%val_)) deallocate(lhs%val_)
     end if
@@ -276,7 +277,8 @@ contains
     class(*), allocatable       :: tmp
 
     call any_box_raw(tmp, rhs)
-    call move_alloc(tmp, lhs%val_)
+    if (allocated(lhs%val_)) deallocate(lhs%val_)
+    call any_box_raw(lhs%val_, tmp)
   end subroutine any_assign_list
 
   module recursive subroutine any_assign_tuple(lhs, rhs)
@@ -285,7 +287,8 @@ contains
     class(*), allocatable       :: tmp
 
     call any_box_raw(tmp, rhs)
-    call move_alloc(tmp, lhs%val_)
+    if (allocated(lhs%val_)) deallocate(lhs%val_)
+    call any_box_raw(lhs%val_, tmp)
   end subroutine any_assign_tuple
 
   !--- Comparison & Equality ---

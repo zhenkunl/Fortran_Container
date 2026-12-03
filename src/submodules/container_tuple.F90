@@ -721,7 +721,11 @@ contains
       do i = 1, n
         tmp(i) = rhs%data_(i)
       end do
-      call move_alloc(tmp, lhs%data_)
+      if (allocated(lhs%data_)) deallocate(lhs%data_)
+      allocate(lhs%data_(n))
+      do i = 1, n
+        lhs%data_(i) = tmp(i)
+      end do
     else
       if (allocated(lhs%data_)) deallocate(lhs%data_)
     end if

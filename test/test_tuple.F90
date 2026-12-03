@@ -93,6 +93,7 @@ program test_tuple
   call t%start_case('hashing_and_dtio')
   tup = tuple_of(1, 'a', tuple_of(2, 3))
   tup2 = tuple_of(1, 'a', tuple_of(2, 3))
+  EXPECT_EQ(t, tup%len(), 3)
   EXPECT_TRUE(t, tup%is_hashable())
   EXPECT_EQ(t, tup%hash(st), tup2%hash())
   EXPECT_EQ(t, st, CONTAINER_OK)

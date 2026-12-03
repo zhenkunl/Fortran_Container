@@ -177,18 +177,23 @@ contains
 
   !--- Value assignment ---
 
-  module recursive subroutine any_assign_any(lhs, rhs)
+  recursive subroutine any_assign_impl(lhs, rhs)
     class(any_t), intent(inout) :: lhs
     class(any_t), intent(in)    :: rhs
     class(*), allocatable       :: tmp
 
     if (allocated(rhs%val_)) then
       call any_box_raw(tmp, rhs%val_)
-      if (allocated(lhs%val_)) deallocate(lhs%val_)
-      call any_box_raw(lhs%val_, tmp)
+      call move_alloc(tmp, lhs%val_)
     else
       if (allocated(lhs%val_)) deallocate(lhs%val_)
     end if
+  end subroutine any_assign_impl
+
+  module recursive subroutine any_assign_any(lhs, rhs)
+    class(any_t), intent(inout) :: lhs
+    class(any_t), intent(in)    :: rhs
+    call any_assign_impl(lhs, rhs)
   end subroutine any_assign_any
 
   module subroutine any_assign_i1(lhs, rhs)
@@ -271,24 +276,25 @@ contains
     allocate(lhs%val_, source=rhs)
   end subroutine any_assign_string
 
+  recursive subroutine any_assign_raw_impl(lhs, val)
+    class(any_t), intent(inout) :: lhs
+    class(*), intent(in)        :: val
+    class(*), allocatable       :: tmp
+
+    call any_box_raw(tmp, val)
+    call move_alloc(tmp, lhs%val_)
+  end subroutine any_assign_raw_impl
+
   module recursive subroutine any_assign_list(lhs, rhs)
     class(any_t), intent(inout) :: lhs
     type(list_t), intent(in)    :: rhs
-    class(*), allocatable       :: tmp
-
-    call any_box_raw(tmp, rhs)
-    if (allocated(lhs%val_)) deallocate(lhs%val_)
-    call any_box_raw(lhs%val_, tmp)
+    call any_assign_raw_impl(lhs, rhs)
   end subroutine any_assign_list
 
   module recursive subroutine any_assign_tuple(lhs, rhs)
     class(any_t), intent(inout) :: lhs
     type(tuple_t), intent(in)   :: rhs
-    class(*), allocatable       :: tmp
-
-    call any_box_raw(tmp, rhs)
-    if (allocated(lhs%val_)) deallocate(lhs%val_)
-    call any_box_raw(lhs%val_, tmp)
+    call any_assign_raw_impl(lhs, rhs)
   end subroutine any_assign_tuple
 
   !--- Comparison & Equality ---

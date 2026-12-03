@@ -1,6 +1,6 @@
 # Compiler-specific Fortran 2008 flags and diagnostics
 if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
-  set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -std=f2008 -ffree-line-length-none -Wall -Wextra -Wimplicit-interface")
+  set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -std=f2008 -ffree-line-length-none -frecursive -Wall -Wextra -Wimplicit-interface")
   if(CMAKE_BUILD_TYPE STREQUAL "Debug")
     if(CMAKE_Fortran_COMPILER_VERSION VERSION_LESS 14.0)
       set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -g -Og -fbacktrace -fcheck=all,no-recursion")

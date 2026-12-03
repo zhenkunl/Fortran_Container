@@ -709,7 +709,7 @@ contains
 
   !--- Operators ---
 
-  module recursive subroutine tuple_assign_tuple(lhs, rhs)
+  recursive subroutine tuple_assign_impl(lhs, rhs)
     class(tuple_t), intent(inout) :: lhs
     class(tuple_t), intent(in)    :: rhs
     type(any_t), allocatable      :: tmp(:)
@@ -721,14 +721,16 @@ contains
       do i = 1, n
         tmp(i) = rhs%data_(i)
       end do
-      if (allocated(lhs%data_)) deallocate(lhs%data_)
-      allocate(lhs%data_(n))
-      do i = 1, n
-        lhs%data_(i) = tmp(i)
-      end do
+      call move_alloc(tmp, lhs%data_)
     else
       if (allocated(lhs%data_)) deallocate(lhs%data_)
     end if
+  end subroutine tuple_assign_impl
+
+  module recursive subroutine tuple_assign_tuple(lhs, rhs)
+    class(tuple_t), intent(inout) :: lhs
+    class(tuple_t), intent(in)    :: rhs
+    call tuple_assign_impl(lhs, rhs)
   end subroutine tuple_assign_tuple
 
   module function tuple_concat(lhs, rhs) result(res)

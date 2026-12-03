@@ -1,6 +1,5 @@
 !> Submodule implementing Python-like insertion-ordered hash set `set_t`.
 submodule (container_types) container_set
-  use string, only: string_t_ifx_ => string_t
   implicit none
 
   integer, parameter :: SLOT_EMPTY = 0

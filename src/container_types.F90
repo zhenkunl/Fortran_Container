@@ -1,5 +1,6 @@
 !> Core module defining Fortran_Container derived types (`hashable_t`, `any_t`,
-!> `list_t`, `tuple_t`), error status codes, and submodule procedure interfaces.
+!> `list_t`, `tuple_t`, `dict_t`, `set_t`, `deque_t`, `stack_t`, `queue_t`),
+!> error status codes, and submodule procedure interfaces.
 !>
 !> Implementations are split across Fortran 2008 submodules under
 !> `src/submodules/` for clean modularity and fast incremental builds.
@@ -13,8 +14,8 @@ module container_types
   implicit none
   private
 
-  public :: hashable_t, any_t, list_t, tuple_t, dict_t, set_t
-  public :: any, none_val, list, list_of, tuple, tuple_of, dict, set, set_of
+  public :: hashable_t, any_t, list_t, tuple_t, dict_t, set_t, deque_t, stack_t, queue_t
+  public :: any, none_val, list, list_of, tuple, tuple_of, dict, set, set_of, deque, deque_of
   public :: CONTAINER_OK, CONTAINER_ERR_INDEX, CONTAINER_ERR_KEY, &
             CONTAINER_ERR_TYPE, CONTAINER_ERR_EMPTY, CONTAINER_ERR_UNHASHABLE, &
             CONTAINER_ERR_UNPACK, CONTAINER_ERR_VALUE
@@ -77,7 +78,8 @@ module container_types
                                                       any_assign_logical, any_assign_char, &
                                                       any_assign_string, any_assign_list, &
                                                       any_assign_tuple, any_assign_dict, &
-                                                      any_assign_set
+                                                      any_assign_set, any_assign_deque, &
+                                                      any_assign_stack, any_assign_queue
     procedure, private, pass(lhs) :: any_assign_any
     procedure, private, pass(lhs) :: any_assign_i1, any_assign_i2, any_assign_i4, any_assign_i8
     procedure, private, pass(lhs) :: any_assign_r4, any_assign_r8, any_assign_c4, any_assign_c8
@@ -87,6 +89,7 @@ module container_types
     procedure, private, pass(lhs) :: any_assign_logical, any_assign_char, any_assign_string
     procedure, private, pass(lhs) :: any_assign_list, any_assign_tuple
     procedure, private, pass(lhs) :: any_assign_dict, any_assign_set
+    procedure, private, pass(lhs) :: any_assign_deque, any_assign_stack, any_assign_queue
 
     !--- Relational operators ---
     generic, public               :: operator(==) => any_eq
@@ -113,6 +116,9 @@ module container_types
     procedure, public, pass(self) :: is_tuple    => any_is_tuple
     procedure, public, pass(self) :: is_dict     => any_is_dict
     procedure, public, pass(self) :: is_set      => any_is_set
+    procedure, public, pass(self) :: is_deque    => any_is_deque
+    procedure, public, pass(self) :: is_stack    => any_is_stack
+    procedure, public, pass(self) :: is_queue    => any_is_queue
     procedure, public, pass(self) :: is_hashable => any_is_hashable
     procedure, public, pass(self) :: type_name   => any_type_name
 
@@ -124,7 +130,8 @@ module container_types
 #endif
                                             any_get_c4, any_get_c8, &
                                             any_get_logical, any_get_char, any_get_string, &
-                                            any_get_list, any_get_tuple, any_get_dict, any_get_set
+                                            any_get_list, any_get_tuple, any_get_dict, any_get_set, &
+                                            any_get_deque, any_get_stack, any_get_queue
     procedure, private, pass(self) :: any_get_i1, any_get_i2, any_get_i4, any_get_i8
     procedure, private, pass(self) :: any_get_r4, any_get_r8, any_get_c4, any_get_c8
 #ifdef FORTRAN_CONTAINER_HAS_REAL128
@@ -133,6 +140,7 @@ module container_types
     procedure, private, pass(self) :: any_get_logical, any_get_char, any_get_string
     procedure, private, pass(self) :: any_get_list, any_get_tuple
     procedure, private, pass(self) :: any_get_dict, any_get_set
+    procedure, private, pass(self) :: any_get_deque, any_get_stack, any_get_queue
 
     procedure, public, pass(self) :: get_raw    => any_get_raw
     procedure, public, pass(self) :: ref        => any_ref
@@ -150,6 +158,9 @@ module container_types
     procedure, public, pass(self) :: as_tuple     => any_as_tuple
     procedure, public, pass(self) :: as_dict      => any_as_dict
     procedure, public, pass(self) :: as_set       => any_as_set
+    procedure, public, pass(self) :: as_deque     => any_as_deque
+    procedure, public, pass(self) :: as_stack     => any_as_stack
+    procedure, public, pass(self) :: as_queue     => any_as_queue
 
     !--- Hashing, formatting & clearing ---
     procedure, public, pass(self) :: hash  => any_hash
@@ -371,7 +382,8 @@ module container_types
                                             dict_get_c4, dict_get_c8, &
                                             dict_get_logical, dict_get_char, dict_get_string, &
                                             dict_get_any, dict_get_list, dict_get_tuple, &
-                                            dict_get_dict, dict_get_set
+                                            dict_get_dict, dict_get_set, &
+                                            dict_get_deque, dict_get_stack, dict_get_queue
     procedure, private, pass(self) :: dict_get_i1, dict_get_i2, dict_get_i4, dict_get_i8
     procedure, private, pass(self) :: dict_get_r4, dict_get_r8, dict_get_c4, dict_get_c8
 #ifdef FORTRAN_CONTAINER_HAS_REAL128
@@ -380,6 +392,7 @@ module container_types
     procedure, private, pass(self) :: dict_get_logical, dict_get_char, dict_get_string
     procedure, private, pass(self) :: dict_get_any, dict_get_list, dict_get_tuple
     procedure, private, pass(self) :: dict_get_dict, dict_get_set
+    procedure, private, pass(self) :: dict_get_deque, dict_get_stack, dict_get_queue
 
     procedure, public, pass(self)  :: get_int     => dict_get_int
     procedure, public, pass(self)  :: get_int64   => dict_get_int64
@@ -480,6 +493,135 @@ module container_types
     procedure, private, pass(dtv) :: set_write_formatted
   end type set_t
 
+  !--- Python collections.deque-style O(1) double-ended queue (`deque_t`) ---
+  type :: deque_t
+    private
+    integer                  :: head_   = 1
+    integer                  :: size_   = 0
+    integer                  :: maxlen_ = -1
+    type(any_t), allocatable :: data_(:)
+  contains
+    private
+
+    !--- Initialization & inspection ---
+    procedure, public, pass(self) :: init     => deque_init
+    procedure, public, pass(self) :: len      => deque_len
+    procedure, public, pass(self) :: maxlen   => deque_maxlen
+    procedure, public, pass(self) :: is_empty => deque_is_empty
+    procedure, public, pass(self) :: is_full  => deque_is_full
+    procedure, public, pass(self) :: at       => deque_at
+    procedure, public, pass(self) :: front    => deque_front
+    procedure, public, pass(self) :: back     => deque_back
+    procedure, public, pass(self) :: ref      => deque_ref
+
+    generic, public               :: get => deque_get_any, deque_get_i4, deque_get_i8, &
+                                            deque_get_r4, deque_get_r8, &
+                                            deque_get_logical, deque_get_string
+    procedure, private, pass(self) :: deque_get_any, deque_get_i4, deque_get_i8
+    procedure, private, pass(self) :: deque_get_r4, deque_get_r8
+    procedure, private, pass(self) :: deque_get_logical, deque_get_string
+
+    procedure, public, pass(self) :: get_int    => deque_get_int
+    procedure, public, pass(self) :: get_int64  => deque_get_int64
+    procedure, public, pass(self) :: get_real64 => deque_get_real64
+    procedure, public, pass(self) :: get_str    => deque_get_str
+
+    !--- Mutators ---
+    procedure, public, pass(self) :: set         => deque_set
+    procedure, public, pass(self) :: append      => deque_append
+    procedure, public, pass(self) :: append_left => deque_append_left
+    generic, public               :: extend      => deque_extend_list, deque_extend_deque
+    procedure, private, pass(self) :: deque_extend_list, deque_extend_deque
+    procedure, public, pass(self) :: extend_left => deque_extend_left_list
+    procedure, public, pass(self) :: pop         => deque_pop
+    procedure, public, pass(self) :: pop_left    => deque_pop_left
+    procedure, public, pass(self) :: rotate      => deque_rotate
+    procedure, public, pass(self) :: reverse     => deque_reverse
+    procedure, public, pass(self) :: remove      => deque_remove
+    procedure, public, pass(self) :: clear       => deque_clear
+
+    !--- Search, copy & conversions ---
+    procedure, public, pass(self) :: contains => deque_contains
+    procedure, public, pass(self) :: count    => deque_count
+    procedure, public, pass(self) :: copy     => deque_copy
+    procedure, public, pass(self) :: to_list  => deque_to_list
+    procedure, public, pass(self) :: to_tuple => deque_to_tuple
+    procedure, public, pass(self) :: repr     => deque_repr
+
+    !--- Operators ---
+    generic, public               :: assignment(=) => deque_assign_deque
+    procedure, private, pass(lhs) :: deque_assign_deque
+    generic, public               :: operator(==) => deque_eq
+    procedure, private, pass(lhs) :: deque_eq
+    generic, public               :: operator(/=) => deque_ne
+    procedure, private, pass(lhs) :: deque_ne
+
+    !--- DTIO ---
+    generic, public               :: write(formatted) => deque_write_formatted
+    procedure, private, pass(dtv) :: deque_write_formatted
+  end type deque_t
+
+  !--- LIFO Stack (`stack_t`) ---
+  type :: stack_t
+    private
+    type(deque_t) :: dq_
+  contains
+    private
+
+    procedure, public, pass(self) :: len      => stack_len
+    procedure, public, pass(self) :: is_empty => stack_is_empty
+    procedure, public, pass(self) :: push     => stack_push
+    procedure, public, pass(self) :: pop      => stack_pop
+    procedure, public, pass(self) :: top      => stack_top
+    procedure, public, pass(self) :: peek     => stack_top
+    procedure, public, pass(self) :: clear    => stack_clear
+    procedure, public, pass(self) :: copy     => stack_copy
+    procedure, public, pass(self) :: to_list  => stack_to_list
+    procedure, public, pass(self) :: repr     => stack_repr
+
+    generic, public               :: assignment(=) => stack_assign_stack
+    procedure, private, pass(lhs) :: stack_assign_stack
+    generic, public               :: operator(==) => stack_eq
+    procedure, private, pass(lhs) :: stack_eq
+    generic, public               :: operator(/=) => stack_ne
+    procedure, private, pass(lhs) :: stack_ne
+
+    generic, public               :: write(formatted) => stack_write_formatted
+    procedure, private, pass(dtv) :: stack_write_formatted
+  end type stack_t
+
+  !--- FIFO Queue (`queue_t`) ---
+  type :: queue_t
+    private
+    type(deque_t) :: dq_
+  contains
+    private
+
+    procedure, public, pass(self) :: len      => queue_len
+    procedure, public, pass(self) :: is_empty => queue_is_empty
+    procedure, public, pass(self) :: push     => queue_push
+    procedure, public, pass(self) :: enqueue  => queue_push
+    procedure, public, pass(self) :: pop      => queue_pop
+    procedure, public, pass(self) :: dequeue  => queue_pop
+    procedure, public, pass(self) :: front    => queue_front
+    procedure, public, pass(self) :: peek     => queue_front
+    procedure, public, pass(self) :: back     => queue_back
+    procedure, public, pass(self) :: clear    => queue_clear
+    procedure, public, pass(self) :: copy     => queue_copy
+    procedure, public, pass(self) :: to_list  => queue_to_list
+    procedure, public, pass(self) :: repr     => queue_repr
+
+    generic, public               :: assignment(=) => queue_assign_queue
+    procedure, private, pass(lhs) :: queue_assign_queue
+    generic, public               :: operator(==) => queue_eq
+    procedure, private, pass(lhs) :: queue_eq
+    generic, public               :: operator(/=) => queue_ne
+    procedure, private, pass(lhs) :: queue_ne
+
+    generic, public               :: write(formatted) => queue_write_formatted
+    procedure, private, pass(dtv) :: queue_write_formatted
+  end type queue_t
+
   !--- Generic constructors ---
   interface list
     module procedure list_empty
@@ -517,6 +659,13 @@ module container_types
     module procedure set_from_i8_arr
     module procedure set_from_str_arr
   end interface set
+
+  interface deque
+    module procedure deque_empty
+    module procedure deque_from_any_arr
+    module procedure deque_from_list
+    module procedure deque_from_tuple
+  end interface deque
 
   !===========================================================================
   ! Separate module procedure interfaces (implemented in src/submodules/)
@@ -664,6 +813,21 @@ module container_types
       type(set_t), intent(in)     :: rhs
     end subroutine any_assign_set
 
+    module recursive subroutine any_assign_deque(lhs, rhs)
+      class(any_t), intent(inout) :: lhs
+      type(deque_t), intent(in)   :: rhs
+    end subroutine any_assign_deque
+
+    module recursive subroutine any_assign_stack(lhs, rhs)
+      class(any_t), intent(inout) :: lhs
+      type(stack_t), intent(in)   :: rhs
+    end subroutine any_assign_stack
+
+    module recursive subroutine any_assign_queue(lhs, rhs)
+      class(any_t), intent(inout) :: lhs
+      type(queue_t), intent(in)   :: rhs
+    end subroutine any_assign_queue
+
     module recursive subroutine any_compare(lhs, rhs, cmp, stat)
       class(any_t), intent(in) :: lhs, rhs
       integer, intent(out)     :: cmp, stat
@@ -748,6 +912,21 @@ module container_types
       class(any_t), intent(in) :: self
       logical                  :: res
     end function any_is_set
+
+    module pure function any_is_deque(self) result(res)
+      class(any_t), intent(in) :: self
+      logical                  :: res
+    end function any_is_deque
+
+    module pure function any_is_stack(self) result(res)
+      class(any_t), intent(in) :: self
+      logical                  :: res
+    end function any_is_stack
+
+    module pure function any_is_queue(self) result(res)
+      class(any_t), intent(in) :: self
+      logical                  :: res
+    end function any_is_queue
 
     module recursive function any_is_hashable(self) result(res)
       class(any_t), intent(in) :: self
@@ -863,6 +1042,24 @@ module container_types
       integer, intent(out), optional :: stat
     end subroutine any_get_set
 
+    module subroutine any_get_deque(self, val, stat)
+      class(any_t), intent(in)       :: self
+      type(deque_t), intent(out)     :: val
+      integer, intent(out), optional :: stat
+    end subroutine any_get_deque
+
+    module subroutine any_get_stack(self, val, stat)
+      class(any_t), intent(in)       :: self
+      type(stack_t), intent(out)     :: val
+      integer, intent(out), optional :: stat
+    end subroutine any_get_stack
+
+    module subroutine any_get_queue(self, val, stat)
+      class(any_t), intent(in)       :: self
+      type(queue_t), intent(out)     :: val
+      integer, intent(out), optional :: stat
+    end subroutine any_get_queue
+
     module subroutine any_get_raw(self, val, stat)
       class(any_t), intent(in)           :: self
       class(*), allocatable, intent(out) :: val
@@ -941,6 +1138,21 @@ module container_types
       class(any_t), intent(in) :: self
       type(set_t)              :: val
     end function any_as_set
+
+    module function any_as_deque(self) result(val)
+      class(any_t), intent(in) :: self
+      type(deque_t)            :: val
+    end function any_as_deque
+
+    module function any_as_stack(self) result(val)
+      class(any_t), intent(in) :: self
+      type(stack_t)            :: val
+    end function any_as_stack
+
+    module function any_as_queue(self) result(val)
+      class(any_t), intent(in) :: self
+      type(queue_t)            :: val
+    end function any_as_queue
 
     module recursive function any_hash(self, stat) result(h)
       class(any_t), intent(in)       :: self
@@ -1953,6 +2165,27 @@ module container_types
       integer, intent(out), optional :: stat
     end subroutine dict_get_set
 
+    module subroutine dict_get_deque(self, key, val, stat)
+      class(dict_t), intent(in)      :: self
+      class(*), intent(in)           :: key
+      type(deque_t), intent(out)     :: val
+      integer, intent(out), optional :: stat
+    end subroutine dict_get_deque
+
+    module subroutine dict_get_stack(self, key, val, stat)
+      class(dict_t), intent(in)      :: self
+      class(*), intent(in)           :: key
+      type(stack_t), intent(out)     :: val
+      integer, intent(out), optional :: stat
+    end subroutine dict_get_stack
+
+    module subroutine dict_get_queue(self, key, val, stat)
+      class(dict_t), intent(in)      :: self
+      class(*), intent(in)           :: key
+      type(queue_t), intent(out)     :: val
+      integer, intent(out), optional :: stat
+    end subroutine dict_get_queue
+
     module function dict_get_int(self, key, default) result(val)
       class(dict_t), intent(in)         :: self
       class(*), intent(in)              :: key
@@ -2281,6 +2514,440 @@ module container_types
       integer, intent(out)            :: iostat
       character(len=*), intent(inout) :: iomsg
     end subroutine set_write_formatted
+  end interface
+
+  !--- Submodule: container_deque ---
+  interface
+    module function deque_empty() result(res)
+      type(deque_t) :: res
+    end function deque_empty
+
+    module function deque_get_int(self, idx, default) result(val)
+      class(deque_t), intent(in)        :: self
+      integer, intent(in)               :: idx
+      integer(i4), intent(in), optional :: default
+      integer(i4)                       :: val
+    end function deque_get_int
+
+    module function deque_get_int64(self, idx, default) result(val)
+      class(deque_t), intent(in)        :: self
+      integer, intent(in)               :: idx
+      integer(i8), intent(in), optional :: default
+      integer(i8)                       :: val
+    end function deque_get_int64
+
+    module function deque_get_real64(self, idx, default) result(val)
+      class(deque_t), intent(in)     :: self
+      integer, intent(in)            :: idx
+      real(r8), intent(in), optional :: default
+      real(r8)                       :: val
+    end function deque_get_real64
+
+    module function deque_get_str(self, idx, default) result(val)
+      class(deque_t), intent(in)             :: self
+      integer, intent(in)                    :: idx
+      character(len=*), intent(in), optional :: default
+      type(string_t)                         :: val
+    end function deque_get_str
+
+    module function deque_from_any_arr(items, maxlen) result(res)
+      type(any_t), intent(in)       :: items(:)
+      integer, intent(in), optional :: maxlen
+      type(deque_t)                 :: res
+    end function deque_from_any_arr
+
+    module function deque_from_list(lst, maxlen) result(res)
+      type(list_t), intent(in)      :: lst
+      integer, intent(in), optional :: maxlen
+      type(deque_t)                 :: res
+    end function deque_from_list
+
+    module function deque_from_tuple(tup, maxlen) result(res)
+      type(tuple_t), intent(in)     :: tup
+      integer, intent(in), optional :: maxlen
+      type(deque_t)                 :: res
+    end function deque_from_tuple
+
+    module function deque_of(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12) result(res)
+      class(*), intent(in), optional :: a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12
+      type(deque_t)                  :: res
+    end function deque_of
+
+    module subroutine deque_init(self, maxlen, stat)
+      class(deque_t), intent(inout)  :: self
+      integer, intent(in), optional  :: maxlen
+      integer, intent(out), optional :: stat
+    end subroutine deque_init
+
+    module pure function deque_len(self) result(n)
+      class(deque_t), intent(in) :: self
+      integer                    :: n
+    end function deque_len
+
+    module pure function deque_maxlen(self) result(ml)
+      class(deque_t), intent(in) :: self
+      integer                    :: ml
+    end function deque_maxlen
+
+    module pure function deque_is_empty(self) result(res)
+      class(deque_t), intent(in) :: self
+      logical                    :: res
+    end function deque_is_empty
+
+    module pure function deque_is_full(self) result(res)
+      class(deque_t), intent(in) :: self
+      logical                    :: res
+    end function deque_is_full
+
+    module function deque_at(self, idx) result(item)
+      class(deque_t), intent(in) :: self
+      integer, intent(in)        :: idx
+      type(any_t)                :: item
+    end function deque_at
+
+    module function deque_front(self) result(item)
+      class(deque_t), intent(in) :: self
+      type(any_t)                :: item
+    end function deque_front
+
+    module function deque_back(self) result(item)
+      class(deque_t), intent(in) :: self
+      type(any_t)                :: item
+    end function deque_back
+
+    module function deque_ref(self, idx) result(ptr)
+      class(deque_t), intent(in), target :: self
+      integer, intent(in)                :: idx
+      class(*), pointer                  :: ptr
+    end function deque_ref
+
+    module subroutine deque_get_any(self, idx, val, stat)
+      class(deque_t), intent(in)     :: self
+      integer, intent(in)            :: idx
+      type(any_t), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine deque_get_any
+
+    module subroutine deque_get_i4(self, idx, val, stat)
+      class(deque_t), intent(in)     :: self
+      integer, intent(in)            :: idx
+      integer(i4), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine deque_get_i4
+
+    module subroutine deque_get_i8(self, idx, val, stat)
+      class(deque_t), intent(in)     :: self
+      integer, intent(in)            :: idx
+      integer(i8), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine deque_get_i8
+
+    module subroutine deque_get_r4(self, idx, val, stat)
+      class(deque_t), intent(in)     :: self
+      integer, intent(in)            :: idx
+      real(r4), intent(out)          :: val
+      integer, intent(out), optional :: stat
+    end subroutine deque_get_r4
+
+    module subroutine deque_get_r8(self, idx, val, stat)
+      class(deque_t), intent(in)     :: self
+      integer, intent(in)            :: idx
+      real(r8), intent(out)          :: val
+      integer, intent(out), optional :: stat
+    end subroutine deque_get_r8
+
+    module subroutine deque_get_logical(self, idx, val, stat)
+      class(deque_t), intent(in)     :: self
+      integer, intent(in)            :: idx
+      logical, intent(out)           :: val
+      integer, intent(out), optional :: stat
+    end subroutine deque_get_logical
+
+    module subroutine deque_get_string(self, idx, val, stat)
+      class(deque_t), intent(in)     :: self
+      integer, intent(in)            :: idx
+      type(string_t), intent(out)    :: val
+      integer, intent(out), optional :: stat
+    end subroutine deque_get_string
+
+    module subroutine deque_set(self, idx, val, stat)
+      class(deque_t), intent(inout)  :: self
+      integer, intent(in)            :: idx
+      class(*), intent(in)           :: val
+      integer, intent(out), optional :: stat
+    end subroutine deque_set
+
+    module subroutine deque_append(self, val)
+      class(deque_t), intent(inout) :: self
+      class(*), intent(in)          :: val
+    end subroutine deque_append
+
+    module subroutine deque_append_left(self, val)
+      class(deque_t), intent(inout) :: self
+      class(*), intent(in)          :: val
+    end subroutine deque_append_left
+
+    module subroutine deque_extend_list(self, other)
+      class(deque_t), intent(inout) :: self
+      type(list_t), intent(in)      :: other
+    end subroutine deque_extend_list
+
+    module subroutine deque_extend_deque(self, other)
+      class(deque_t), intent(inout) :: self
+      type(deque_t), intent(in)     :: other
+    end subroutine deque_extend_deque
+
+    module subroutine deque_extend_left_list(self, other)
+      class(deque_t), intent(inout) :: self
+      type(list_t), intent(in)      :: other
+    end subroutine deque_extend_left_list
+
+    module subroutine deque_pop(self, val, stat)
+      class(deque_t), intent(inout)      :: self
+      type(any_t), intent(out), optional :: val
+      integer, intent(out), optional     :: stat
+    end subroutine deque_pop
+
+    module subroutine deque_pop_left(self, val, stat)
+      class(deque_t), intent(inout)      :: self
+      type(any_t), intent(out), optional :: val
+      integer, intent(out), optional     :: stat
+    end subroutine deque_pop_left
+
+    module subroutine deque_rotate(self, n)
+      class(deque_t), intent(inout) :: self
+      integer, intent(in), optional :: n
+    end subroutine deque_rotate
+
+    module subroutine deque_reverse(self)
+      class(deque_t), intent(inout) :: self
+    end subroutine deque_reverse
+
+    module function deque_contains(self, val) result(found)
+      class(deque_t), intent(in) :: self
+      class(*), intent(in)       :: val
+      logical                    :: found
+    end function deque_contains
+
+    module function deque_count(self, val) result(cnt)
+      class(deque_t), intent(in) :: self
+      class(*), intent(in)       :: val
+      integer                    :: cnt
+    end function deque_count
+
+    module subroutine deque_remove(self, val, stat)
+      class(deque_t), intent(inout)  :: self
+      class(*), intent(in)           :: val
+      integer, intent(out), optional :: stat
+    end subroutine deque_remove
+
+    module subroutine deque_clear(self)
+      class(deque_t), intent(inout) :: self
+    end subroutine deque_clear
+
+    module function deque_copy(self) result(res)
+      class(deque_t), intent(in) :: self
+      type(deque_t)              :: res
+    end function deque_copy
+
+    module function deque_to_list(self) result(res)
+      class(deque_t), intent(in) :: self
+      type(list_t)               :: res
+    end function deque_to_list
+
+    module function deque_to_tuple(self) result(res)
+      class(deque_t), intent(in) :: self
+      type(tuple_t)              :: res
+    end function deque_to_tuple
+
+    module recursive subroutine deque_assign_deque(lhs, rhs)
+      class(deque_t), intent(inout) :: lhs
+      class(deque_t), intent(in)    :: rhs
+    end subroutine deque_assign_deque
+
+    module recursive function deque_eq(lhs, rhs) result(eq)
+      class(deque_t), intent(in) :: lhs, rhs
+      logical                    :: eq
+    end function deque_eq
+
+    module recursive function deque_ne(lhs, rhs) result(ne)
+      class(deque_t), intent(in) :: lhs, rhs
+      logical                    :: ne
+    end function deque_ne
+
+    module recursive subroutine deque_append_repr(self, buf)
+      class(deque_t), intent(in)    :: self
+      type(string_t), intent(inout) :: buf
+    end subroutine deque_append_repr
+
+    module recursive function deque_repr(self) result(s)
+      class(deque_t), intent(in) :: self
+      type(string_t)             :: s
+    end function deque_repr
+
+    module subroutine deque_write_formatted(dtv, unit, iotype, v_list, iostat, iomsg)
+      class(deque_t), intent(in)      :: dtv
+      integer, intent(in)             :: unit
+      character(len=*), intent(in)    :: iotype
+      integer, intent(in)             :: v_list(:)
+      integer, intent(out)            :: iostat
+      character(len=*), intent(inout) :: iomsg
+    end subroutine deque_write_formatted
+
+    !--- stack_t ---
+    module pure function stack_len(self) result(n)
+      class(stack_t), intent(in) :: self
+      integer                    :: n
+    end function stack_len
+
+    module pure function stack_is_empty(self) result(res)
+      class(stack_t), intent(in) :: self
+      logical                    :: res
+    end function stack_is_empty
+
+    module subroutine stack_push(self, val)
+      class(stack_t), intent(inout) :: self
+      class(*), intent(in)          :: val
+    end subroutine stack_push
+
+    module subroutine stack_pop(self, val, stat)
+      class(stack_t), intent(inout)      :: self
+      type(any_t), intent(out), optional :: val
+      integer, intent(out), optional     :: stat
+    end subroutine stack_pop
+
+    module function stack_top(self) result(item)
+      class(stack_t), intent(in) :: self
+      type(any_t)                :: item
+    end function stack_top
+
+    module subroutine stack_clear(self)
+      class(stack_t), intent(inout) :: self
+    end subroutine stack_clear
+
+    module function stack_copy(self) result(res)
+      class(stack_t), intent(in) :: self
+      type(stack_t)              :: res
+    end function stack_copy
+
+    module function stack_to_list(self) result(res)
+      class(stack_t), intent(in) :: self
+      type(list_t)               :: res
+    end function stack_to_list
+
+    module recursive subroutine stack_assign_stack(lhs, rhs)
+      class(stack_t), intent(inout) :: lhs
+      class(stack_t), intent(in)    :: rhs
+    end subroutine stack_assign_stack
+
+    module recursive function stack_eq(lhs, rhs) result(eq)
+      class(stack_t), intent(in) :: lhs, rhs
+      logical                    :: eq
+    end function stack_eq
+
+    module recursive function stack_ne(lhs, rhs) result(ne)
+      class(stack_t), intent(in) :: lhs, rhs
+      logical                    :: ne
+    end function stack_ne
+
+    module recursive subroutine stack_append_repr(self, buf)
+      class(stack_t), intent(in)    :: self
+      type(string_t), intent(inout) :: buf
+    end subroutine stack_append_repr
+
+    module recursive function stack_repr(self) result(s)
+      class(stack_t), intent(in) :: self
+      type(string_t)             :: s
+    end function stack_repr
+
+    module subroutine stack_write_formatted(dtv, unit, iotype, v_list, iostat, iomsg)
+      class(stack_t), intent(in)      :: dtv
+      integer, intent(in)             :: unit
+      character(len=*), intent(in)    :: iotype
+      integer, intent(in)             :: v_list(:)
+      integer, intent(out)            :: iostat
+      character(len=*), intent(inout) :: iomsg
+    end subroutine stack_write_formatted
+
+    !--- queue_t ---
+    module pure function queue_len(self) result(n)
+      class(queue_t), intent(in) :: self
+      integer                    :: n
+    end function queue_len
+
+    module pure function queue_is_empty(self) result(res)
+      class(queue_t), intent(in) :: self
+      logical                    :: res
+    end function queue_is_empty
+
+    module subroutine queue_push(self, val)
+      class(queue_t), intent(inout) :: self
+      class(*), intent(in)          :: val
+    end subroutine queue_push
+
+    module subroutine queue_pop(self, val, stat)
+      class(queue_t), intent(inout)      :: self
+      type(any_t), intent(out), optional :: val
+      integer, intent(out), optional     :: stat
+    end subroutine queue_pop
+
+    module function queue_front(self) result(item)
+      class(queue_t), intent(in) :: self
+      type(any_t)                :: item
+    end function queue_front
+
+    module function queue_back(self) result(item)
+      class(queue_t), intent(in) :: self
+      type(any_t)                :: item
+    end function queue_back
+
+    module subroutine queue_clear(self)
+      class(queue_t), intent(inout) :: self
+    end subroutine queue_clear
+
+    module function queue_copy(self) result(res)
+      class(queue_t), intent(in) :: self
+      type(queue_t)              :: res
+    end function queue_copy
+
+    module function queue_to_list(self) result(res)
+      class(queue_t), intent(in) :: self
+      type(list_t)               :: res
+    end function queue_to_list
+
+    module recursive subroutine queue_assign_queue(lhs, rhs)
+      class(queue_t), intent(inout) :: lhs
+      class(queue_t), intent(in)    :: rhs
+    end subroutine queue_assign_queue
+
+    module recursive function queue_eq(lhs, rhs) result(eq)
+      class(queue_t), intent(in) :: lhs, rhs
+      logical                    :: eq
+    end function queue_eq
+
+    module recursive function queue_ne(lhs, rhs) result(ne)
+      class(queue_t), intent(in) :: lhs, rhs
+      logical                    :: ne
+    end function queue_ne
+
+    module recursive subroutine queue_append_repr(self, buf)
+      class(queue_t), intent(in)    :: self
+      type(string_t), intent(inout) :: buf
+    end subroutine queue_append_repr
+
+    module recursive function queue_repr(self) result(s)
+      class(queue_t), intent(in) :: self
+      type(string_t)             :: s
+    end function queue_repr
+
+    module subroutine queue_write_formatted(dtv, unit, iotype, v_list, iostat, iomsg)
+      class(queue_t), intent(in)      :: dtv
+      integer, intent(in)             :: unit
+      character(len=*), intent(in)    :: iotype
+      integer, intent(in)             :: v_list(:)
+      integer, intent(out)            :: iostat
+      character(len=*), intent(inout) :: iomsg
+    end subroutine queue_write_formatted
   end interface
 
 end module container_types

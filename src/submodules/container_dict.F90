@@ -1,6 +1,5 @@
 !> Submodule implementing Python 3.7+ style insertion-ordered compact hash table `dict_t`.
 submodule (container_types) container_dict
-  use string, only: string_t_ifx_ => string_t
   implicit none
 
   integer, parameter :: SLOT_EMPTY = 0
@@ -318,7 +317,7 @@ contains
     integer                        :: st
 
     val = 0_i1
-    call self%get(key, item, st)
+    call dict_get_any(self, key, item, st)
     if (st /= CONTAINER_OK) then
       if (present(stat)) stat = st
       return
@@ -335,7 +334,7 @@ contains
     integer                        :: st
 
     val = 0_i2
-    call self%get(key, item, st)
+    call dict_get_any(self, key, item, st)
     if (st /= CONTAINER_OK) then
       if (present(stat)) stat = st
       return
@@ -352,7 +351,7 @@ contains
     integer                        :: st
 
     val = 0_i4
-    call self%get(key, item, st)
+    call dict_get_any(self, key, item, st)
     if (st /= CONTAINER_OK) then
       if (present(stat)) stat = st
       return
@@ -369,7 +368,7 @@ contains
     integer                        :: st
 
     val = 0_i8
-    call self%get(key, item, st)
+    call dict_get_any(self, key, item, st)
     if (st /= CONTAINER_OK) then
       if (present(stat)) stat = st
       return
@@ -386,7 +385,7 @@ contains
     integer                        :: st
 
     val = 0.0_r4
-    call self%get(key, item, st)
+    call dict_get_any(self, key, item, st)
     if (st /= CONTAINER_OK) then
       if (present(stat)) stat = st
       return
@@ -403,7 +402,7 @@ contains
     integer                        :: st
 
     val = 0.0_r8
-    call self%get(key, item, st)
+    call dict_get_any(self, key, item, st)
     if (st /= CONTAINER_OK) then
       if (present(stat)) stat = st
       return
@@ -421,7 +420,7 @@ contains
     integer                        :: st
 
     val = 0.0_r16
-    call self%get(key, item, st)
+    call dict_get_any(self, key, item, st)
     if (st /= CONTAINER_OK) then
       if (present(stat)) stat = st
       return
@@ -438,7 +437,7 @@ contains
     integer                        :: st
 
     val = (0.0_r16, 0.0_r16)
-    call self%get(key, item, st)
+    call dict_get_any(self, key, item, st)
     if (st /= CONTAINER_OK) then
       if (present(stat)) stat = st
       return
@@ -456,7 +455,7 @@ contains
     integer                        :: st
 
     val = (0.0_r4, 0.0_r4)
-    call self%get(key, item, st)
+    call dict_get_any(self, key, item, st)
     if (st /= CONTAINER_OK) then
       if (present(stat)) stat = st
       return
@@ -473,7 +472,7 @@ contains
     integer                        :: st
 
     val = (0.0_r8, 0.0_r8)
-    call self%get(key, item, st)
+    call dict_get_any(self, key, item, st)
     if (st /= CONTAINER_OK) then
       if (present(stat)) stat = st
       return
@@ -490,7 +489,7 @@ contains
     integer                        :: st
 
     val = .false.
-    call self%get(key, item, st)
+    call dict_get_any(self, key, item, st)
     if (st /= CONTAINER_OK) then
       if (present(stat)) stat = st
       return
@@ -507,7 +506,7 @@ contains
     integer                                    :: st
 
     val = ''
-    call self%get(key, item, st)
+    call dict_get_any(self, key, item, st)
     if (st /= CONTAINER_OK) then
       if (present(stat)) stat = st
       return
@@ -524,7 +523,7 @@ contains
     integer                        :: st
 
     val = ''
-    call self%get(key, item, st)
+    call dict_get_any(self, key, item, st)
     if (st /= CONTAINER_OK) then
       if (present(stat)) stat = st
       return
@@ -568,7 +567,7 @@ contains
     type(any_t)                    :: item
     integer                        :: st
 
-    call self%get(key, item, st)
+    call dict_get_any(self, key, item, st)
     if (st /= CONTAINER_OK) then
       if (present(stat)) stat = st
       return
@@ -584,7 +583,7 @@ contains
     type(any_t)                    :: item
     integer                        :: st
 
-    call self%get(key, item, st)
+    call dict_get_any(self, key, item, st)
     if (st /= CONTAINER_OK) then
       if (present(stat)) stat = st
       return
@@ -600,7 +599,7 @@ contains
     type(any_t)                    :: item
     integer                        :: st
 
-    call self%get(key, item, st)
+    call dict_get_any(self, key, item, st)
     if (st /= CONTAINER_OK) then
       if (present(stat)) stat = st
       return
@@ -616,13 +615,61 @@ contains
     type(any_t)                    :: item
     integer                        :: st
 
-    call self%get(key, item, st)
+    call dict_get_any(self, key, item, st)
     if (st /= CONTAINER_OK) then
       if (present(stat)) stat = st
       return
     end if
     call item%get(val, stat)
   end subroutine dict_get_set
+
+  module subroutine dict_get_deque(self, key, val, stat)
+    class(dict_t), intent(in)      :: self
+    class(*), intent(in)           :: key
+    type(deque_t), intent(out)     :: val
+    integer, intent(out), optional :: stat
+    type(any_t)                    :: item
+    integer                        :: st
+
+    call dict_get_any(self, key, item, st)
+    if (st /= CONTAINER_OK) then
+      if (present(stat)) stat = st
+      return
+    end if
+    call item%get(val, stat)
+  end subroutine dict_get_deque
+
+  module subroutine dict_get_stack(self, key, val, stat)
+    class(dict_t), intent(in)      :: self
+    class(*), intent(in)           :: key
+    type(stack_t), intent(out)     :: val
+    integer, intent(out), optional :: stat
+    type(any_t)                    :: item
+    integer                        :: st
+
+    call dict_get_any(self, key, item, st)
+    if (st /= CONTAINER_OK) then
+      if (present(stat)) stat = st
+      return
+    end if
+    call item%get(val, stat)
+  end subroutine dict_get_stack
+
+  module subroutine dict_get_queue(self, key, val, stat)
+    class(dict_t), intent(in)      :: self
+    class(*), intent(in)           :: key
+    type(queue_t), intent(out)     :: val
+    integer, intent(out), optional :: stat
+    type(any_t)                    :: item
+    integer                        :: st
+
+    call dict_get_any(self, key, item, st)
+    if (st /= CONTAINER_OK) then
+      if (present(stat)) stat = st
+      return
+    end if
+    call item%get(val, stat)
+  end subroutine dict_get_queue
 
   !--- Mutators ---
 

@@ -67,7 +67,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Debug \
             -DBUILD_TESTING=ON
           if ! cmake --build build-debug -j 2>&1 | tee build-debug.log; then
-            msg=$(grep -E 'Error|error|Fatal|fatal|undefined' build-debug.log | head -n 40 | sed ':a;N;$!ba;s/\n/%0A/g')
+            msg=$(grep -B 1 -A 2 -E 'Error|error|Fatal|fatal|undefined' build-debug.log | head -n 60 | sed ':a;N;$!ba;s/\n/%0A/g')
             echo "::error::${msg}"
             exit 1
           fi
@@ -102,16 +102,39 @@ jobs:
           cat > "${RUNNER_TEMP}/consumer/demo.F90" << 'EOF'
           program demo
             use iso_fortran_env, only: r8 => real64
-            use container, only: any, list_t, tuple_t, list_of, tuple_of
+            use container, only: any_t, list_t, tuple_t, dict_t, set_t, &
+                                 deque_t, stack_t, queue_t, &
+                                 list_of, tuple_of, set_of, deque_of
             implicit none
             type(list_t)  :: lst
             type(tuple_t) :: tup
+            type(dict_t)  :: cfg
+            type(set_t)   :: tags
+            type(deque_t) :: dq
+            type(stack_t) :: stk
+            type(queue_t) :: q
+            type(any_t)   :: item
             lst = list_of(1, 'hello', 3.14_r8)
             tup = tuple_of('a', 42)
             call lst%append(tup)
+            call cfg%set('items', lst)
+            call cfg%set('version', 1)
+            tags = set_of('cfd', 'fem', 'cfd')
+            dq = deque_of(10, 20, 30)
+            call dq%rotate(1)
+            call stk%push('top')
+            call q%enqueue('first')
             if (lst%len() /= 4) error stop 1
-            if (lst%get_int(1) /= 1) error stop 2
-            print '(dt)', lst
+            if (cfg%get_int('version') /= 1) error stop 2
+            if (tags%len() /= 2) error stop 3
+            if (dq%get_int(1) /= 30) error stop 4
+            item = stk%top()
+            if (item%as_string() /= 'top') error stop 5
+            item = q%front()
+            if (item%as_string() /= 'first') error stop 6
+            print '(dt)', cfg
+            print '(dt)', tags
+            print '(dt)', dq
           end program
           EOF
           cmake -S "${RUNNER_TEMP}/consumer" -B "${RUNNER_TEMP}/consumer/build" \

@@ -48,6 +48,8 @@ set(
   test_tuple
   test_dict
   test_set
+  test_deque_stack_queue
+  test_nested_and_custom
 )
 
 foreach(test_name IN LISTS test_names)

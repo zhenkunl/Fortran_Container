@@ -163,6 +163,24 @@ contains
       type is (set_t)
         d = v
       end select
+    type is (deque_t)
+      allocate(deque_t :: dst)
+      select type (d => dst)
+      type is (deque_t)
+        d = v
+      end select
+    type is (stack_t)
+      allocate(stack_t :: dst)
+      select type (d => dst)
+      type is (stack_t)
+        d = v
+      end select
+    type is (queue_t)
+      allocate(queue_t :: dst)
+      select type (d => dst)
+      type is (queue_t)
+        d = v
+      end select
     class default
       allocate(dst, source=val)
     end select
@@ -325,6 +343,24 @@ contains
     call any_assign_raw_impl(lhs, rhs)
   end subroutine any_assign_set
 
+  module recursive subroutine any_assign_deque(lhs, rhs)
+    class(any_t), intent(inout) :: lhs
+    type(deque_t), intent(in)   :: rhs
+    call any_assign_raw_impl(lhs, rhs)
+  end subroutine any_assign_deque
+
+  module recursive subroutine any_assign_stack(lhs, rhs)
+    class(any_t), intent(inout) :: lhs
+    type(stack_t), intent(in)   :: rhs
+    call any_assign_raw_impl(lhs, rhs)
+  end subroutine any_assign_stack
+
+  module recursive subroutine any_assign_queue(lhs, rhs)
+    class(any_t), intent(inout) :: lhs
+    type(queue_t), intent(in)   :: rhs
+    call any_assign_raw_impl(lhs, rhs)
+  end subroutine any_assign_queue
+
   !--- Comparison & Equality ---
 
   module recursive subroutine any_compare(lhs, rhs, cmp, stat)
@@ -479,6 +515,21 @@ contains
     type is (set_t)
       select type (v2 => rhs%val_)
       type is (set_t)
+        eq = (v1 == v2)
+      end select
+    type is (deque_t)
+      select type (v2 => rhs%val_)
+      type is (deque_t)
+        eq = (v1 == v2)
+      end select
+    type is (stack_t)
+      select type (v2 => rhs%val_)
+      type is (stack_t)
+        eq = (v1 == v2)
+      end select
+    type is (queue_t)
+      select type (v2 => rhs%val_)
+      type is (queue_t)
         eq = (v1 == v2)
       end select
     class is (hashable_t)
@@ -649,6 +700,39 @@ contains
     end select
   end function any_is_set
 
+  module pure function any_is_deque(self) result(res)
+    class(any_t), intent(in) :: self
+    logical                  :: res
+    res = .false.
+    if (.not. allocated(self%val_)) return
+    select type (v => self%val_)
+    type is (deque_t)
+      res = .true.
+    end select
+  end function any_is_deque
+
+  module pure function any_is_stack(self) result(res)
+    class(any_t), intent(in) :: self
+    logical                  :: res
+    res = .false.
+    if (.not. allocated(self%val_)) return
+    select type (v => self%val_)
+    type is (stack_t)
+      res = .true.
+    end select
+  end function any_is_stack
+
+  module pure function any_is_queue(self) result(res)
+    class(any_t), intent(in) :: self
+    logical                  :: res
+    res = .false.
+    if (.not. allocated(self%val_)) return
+    select type (v => self%val_)
+    type is (queue_t)
+      res = .true.
+    end select
+  end function any_is_queue
+
   module recursive function any_is_hashable(self) result(res)
     class(any_t), intent(in) :: self
     logical                  :: res
@@ -740,6 +824,12 @@ contains
       name = 'dict'
     type is (set_t)
       name = 'set'
+    type is (deque_t)
+      name = 'deque'
+    type is (stack_t)
+      name = 'stack'
+    type is (queue_t)
+      name = 'queue'
     class is (hashable_t)
       name = 'hashable'
     class default
@@ -1029,6 +1119,48 @@ contains
     end select
   end subroutine any_get_set
 
+  module subroutine any_get_deque(self, val, stat)
+    class(any_t), intent(in)       :: self
+    type(deque_t), intent(out)     :: val
+    integer, intent(out), optional :: stat
+
+    if (present(stat)) stat = CONTAINER_ERR_TYPE
+    if (.not. allocated(self%val_)) return
+    select type (v => self%val_)
+    type is (deque_t)
+      val = v
+      if (present(stat)) stat = CONTAINER_OK
+    end select
+  end subroutine any_get_deque
+
+  module subroutine any_get_stack(self, val, stat)
+    class(any_t), intent(in)       :: self
+    type(stack_t), intent(out)     :: val
+    integer, intent(out), optional :: stat
+
+    if (present(stat)) stat = CONTAINER_ERR_TYPE
+    if (.not. allocated(self%val_)) return
+    select type (v => self%val_)
+    type is (stack_t)
+      val = v
+      if (present(stat)) stat = CONTAINER_OK
+    end select
+  end subroutine any_get_stack
+
+  module subroutine any_get_queue(self, val, stat)
+    class(any_t), intent(in)       :: self
+    type(queue_t), intent(out)     :: val
+    integer, intent(out), optional :: stat
+
+    if (present(stat)) stat = CONTAINER_ERR_TYPE
+    if (.not. allocated(self%val_)) return
+    select type (v => self%val_)
+    type is (queue_t)
+      val = v
+      if (present(stat)) stat = CONTAINER_OK
+    end select
+  end subroutine any_get_queue
+
   module subroutine any_get_raw(self, val, stat)
     class(any_t), intent(in)           :: self
     class(*), allocatable, intent(out) :: val
@@ -1211,6 +1343,27 @@ contains
     call self%get(val, st)
   end function any_as_set
 
+  module function any_as_deque(self) result(val)
+    class(any_t), intent(in) :: self
+    type(deque_t)            :: val
+    integer                  :: st
+    call self%get(val, st)
+  end function any_as_deque
+
+  module function any_as_stack(self) result(val)
+    class(any_t), intent(in) :: self
+    type(stack_t)            :: val
+    integer                  :: st
+    call self%get(val, st)
+  end function any_as_stack
+
+  module function any_as_queue(self) result(val)
+    class(any_t), intent(in) :: self
+    type(queue_t)            :: val
+    integer                  :: st
+    call self%get(val, st)
+  end function any_as_queue
+
   !--- Hashing ---
 
   module recursive function any_hash(self, stat) result(h)
@@ -1337,6 +1490,12 @@ contains
       call dict_append_repr(v, buf)
     type is (set_t)
       call set_append_repr(v, buf)
+    type is (deque_t)
+      call deque_append_repr(v, buf)
+    type is (stack_t)
+      call stack_append_repr(v, buf)
+    type is (queue_t)
+      call queue_append_repr(v, buf)
     class is (hashable_t)
       call buf%append(v%repr())
     class default

@@ -7,6 +7,8 @@ set(
   "${dir}/submodules/container_any.F90"
   "${dir}/submodules/container_list.F90"
   "${dir}/submodules/container_tuple.F90"
+  "${dir}/submodules/container_dict.F90"
+  "${dir}/submodules/container_set.F90"
   "${dir}/container.F90"
 )
 

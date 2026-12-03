@@ -151,6 +151,18 @@ contains
       type is (tuple_t)
         d = v
       end select
+    type is (dict_t)
+      allocate(dict_t :: dst)
+      select type (d => dst)
+      type is (dict_t)
+        d = v
+      end select
+    type is (set_t)
+      allocate(set_t :: dst)
+      select type (d => dst)
+      type is (set_t)
+        d = v
+      end select
     class default
       allocate(dst, source=val)
     end select
@@ -301,6 +313,18 @@ contains
     call any_assign_raw_impl(lhs, rhs)
   end subroutine any_assign_tuple
 
+  module recursive subroutine any_assign_dict(lhs, rhs)
+    class(any_t), intent(inout) :: lhs
+    type(dict_t), intent(in)    :: rhs
+    call any_assign_raw_impl(lhs, rhs)
+  end subroutine any_assign_dict
+
+  module recursive subroutine any_assign_set(lhs, rhs)
+    class(any_t), intent(inout) :: lhs
+    type(set_t), intent(in)     :: rhs
+    call any_assign_raw_impl(lhs, rhs)
+  end subroutine any_assign_set
+
   !--- Comparison & Equality ---
 
   module recursive subroutine any_compare(lhs, rhs, cmp, stat)
@@ -445,6 +469,16 @@ contains
     type is (tuple_t)
       select type (v2 => rhs%val_)
       type is (tuple_t)
+        eq = (v1 == v2)
+      end select
+    type is (dict_t)
+      select type (v2 => rhs%val_)
+      type is (dict_t)
+        eq = (v1 == v2)
+      end select
+    type is (set_t)
+      select type (v2 => rhs%val_)
+      type is (set_t)
         eq = (v1 == v2)
       end select
     class is (hashable_t)
@@ -593,6 +627,28 @@ contains
     end select
   end function any_is_tuple
 
+  module pure function any_is_dict(self) result(res)
+    class(any_t), intent(in) :: self
+    logical                  :: res
+    res = .false.
+    if (.not. allocated(self%val_)) return
+    select type (v => self%val_)
+    type is (dict_t)
+      res = .true.
+    end select
+  end function any_is_dict
+
+  module pure function any_is_set(self) result(res)
+    class(any_t), intent(in) :: self
+    logical                  :: res
+    res = .false.
+    if (.not. allocated(self%val_)) return
+    select type (v => self%val_)
+    type is (set_t)
+      res = .true.
+    end select
+  end function any_is_set
+
   module recursive function any_is_hashable(self) result(res)
     class(any_t), intent(in) :: self
     logical                  :: res
@@ -680,6 +736,10 @@ contains
       name = 'list'
     type is (tuple_t)
       name = 'tuple'
+    type is (dict_t)
+      name = 'dict'
+    type is (set_t)
+      name = 'set'
     class is (hashable_t)
       name = 'hashable'
     class default
@@ -941,6 +1001,34 @@ contains
     end select
   end subroutine any_get_tuple
 
+  module subroutine any_get_dict(self, val, stat)
+    class(any_t), intent(in)       :: self
+    type(dict_t), intent(out)      :: val
+    integer, intent(out), optional :: stat
+
+    if (present(stat)) stat = CONTAINER_ERR_TYPE
+    if (.not. allocated(self%val_)) return
+    select type (v => self%val_)
+    type is (dict_t)
+      val = v
+      if (present(stat)) stat = CONTAINER_OK
+    end select
+  end subroutine any_get_dict
+
+  module subroutine any_get_set(self, val, stat)
+    class(any_t), intent(in)       :: self
+    type(set_t), intent(out)       :: val
+    integer, intent(out), optional :: stat
+
+    if (present(stat)) stat = CONTAINER_ERR_TYPE
+    if (.not. allocated(self%val_)) return
+    select type (v => self%val_)
+    type is (set_t)
+      val = v
+      if (present(stat)) stat = CONTAINER_OK
+    end select
+  end subroutine any_get_set
+
   module subroutine any_get_raw(self, val, stat)
     class(any_t), intent(in)           :: self
     class(*), allocatable, intent(out) :: val
@@ -1109,6 +1197,20 @@ contains
     call self%get(val, st)
   end function any_as_tuple
 
+  module function any_as_dict(self) result(val)
+    class(any_t), intent(in) :: self
+    type(dict_t)             :: val
+    integer                  :: st
+    call self%get(val, st)
+  end function any_as_dict
+
+  module function any_as_set(self) result(val)
+    class(any_t), intent(in) :: self
+    type(set_t)              :: val
+    integer                  :: st
+    call self%get(val, st)
+  end function any_as_set
+
   !--- Hashing ---
 
   module recursive function any_hash(self, stat) result(h)
@@ -1231,6 +1333,10 @@ contains
       call list_append_repr(v, buf)
     type is (tuple_t)
       call tuple_append_repr(v, buf)
+    type is (dict_t)
+      call dict_append_repr(v, buf)
+    type is (set_t)
+      call set_append_repr(v, buf)
     class is (hashable_t)
       call buf%append(v%repr())
     class default

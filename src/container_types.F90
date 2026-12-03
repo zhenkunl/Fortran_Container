@@ -13,8 +13,8 @@ module container_types
   implicit none
   private
 
-  public :: hashable_t, any_t, list_t, tuple_t
-  public :: any, none_val, list, list_of, tuple, tuple_of
+  public :: hashable_t, any_t, list_t, tuple_t, dict_t, set_t
+  public :: any, none_val, list, list_of, tuple, tuple_of, dict, set, set_of
   public :: CONTAINER_OK, CONTAINER_ERR_INDEX, CONTAINER_ERR_KEY, &
             CONTAINER_ERR_TYPE, CONTAINER_ERR_EMPTY, CONTAINER_ERR_UNHASHABLE, &
             CONTAINER_ERR_UNPACK, CONTAINER_ERR_VALUE
@@ -76,7 +76,8 @@ module container_types
                                                       any_assign_c4, any_assign_c8, &
                                                       any_assign_logical, any_assign_char, &
                                                       any_assign_string, any_assign_list, &
-                                                      any_assign_tuple
+                                                      any_assign_tuple, any_assign_dict, &
+                                                      any_assign_set
     procedure, private, pass(lhs) :: any_assign_any
     procedure, private, pass(lhs) :: any_assign_i1, any_assign_i2, any_assign_i4, any_assign_i8
     procedure, private, pass(lhs) :: any_assign_r4, any_assign_r8, any_assign_c4, any_assign_c8
@@ -85,6 +86,7 @@ module container_types
 #endif
     procedure, private, pass(lhs) :: any_assign_logical, any_assign_char, any_assign_string
     procedure, private, pass(lhs) :: any_assign_list, any_assign_tuple
+    procedure, private, pass(lhs) :: any_assign_dict, any_assign_set
 
     !--- Relational operators ---
     generic, public               :: operator(==) => any_eq
@@ -109,6 +111,8 @@ module container_types
     procedure, public, pass(self) :: is_string   => any_is_string
     procedure, public, pass(self) :: is_list     => any_is_list
     procedure, public, pass(self) :: is_tuple    => any_is_tuple
+    procedure, public, pass(self) :: is_dict     => any_is_dict
+    procedure, public, pass(self) :: is_set      => any_is_set
     procedure, public, pass(self) :: is_hashable => any_is_hashable
     procedure, public, pass(self) :: type_name   => any_type_name
 
@@ -120,7 +124,7 @@ module container_types
 #endif
                                             any_get_c4, any_get_c8, &
                                             any_get_logical, any_get_char, any_get_string, &
-                                            any_get_list, any_get_tuple
+                                            any_get_list, any_get_tuple, any_get_dict, any_get_set
     procedure, private, pass(self) :: any_get_i1, any_get_i2, any_get_i4, any_get_i8
     procedure, private, pass(self) :: any_get_r4, any_get_r8, any_get_c4, any_get_c8
 #ifdef FORTRAN_CONTAINER_HAS_REAL128
@@ -128,6 +132,7 @@ module container_types
 #endif
     procedure, private, pass(self) :: any_get_logical, any_get_char, any_get_string
     procedure, private, pass(self) :: any_get_list, any_get_tuple
+    procedure, private, pass(self) :: any_get_dict, any_get_set
 
     procedure, public, pass(self) :: get_raw    => any_get_raw
     procedure, public, pass(self) :: ref        => any_ref
@@ -143,6 +148,8 @@ module container_types
     procedure, public, pass(self) :: as_string    => any_as_string
     procedure, public, pass(self) :: as_list      => any_as_list
     procedure, public, pass(self) :: as_tuple     => any_as_tuple
+    procedure, public, pass(self) :: as_dict      => any_as_dict
+    procedure, public, pass(self) :: as_set       => any_as_set
 
     !--- Hashing, formatting & clearing ---
     procedure, public, pass(self) :: hash  => any_hash
@@ -322,6 +329,157 @@ module container_types
     procedure, private, pass(dtv) :: tuple_write_formatted
   end type tuple_t
 
+  !--- Internal entry types for compact hash tables ---
+  type :: dict_entry_t
+    type(any_t) :: key
+    type(any_t) :: val
+    integer(i8) :: hash  = 0_i8
+    logical     :: alive = .false.
+  end type dict_entry_t
+
+  type :: set_entry_t
+    type(any_t) :: val
+    integer(i8) :: hash  = 0_i8
+    logical     :: alive = .false.
+  end type set_entry_t
+
+  !--- Python 3.7+ insertion-ordered hash dictionary (`dict_t`) ---
+  type :: dict_t
+    private
+    integer                         :: count_    = 0
+    integer                         :: nentries_ = 0
+    integer                         :: used_     = 0
+    integer, allocatable            :: indices_(:)
+    type(dict_entry_t), allocatable :: entries_(:)
+  contains
+    private
+
+    !--- Inspection & lookup ---
+    procedure, public, pass(self) :: len      => dict_len
+    procedure, public, pass(self) :: is_empty => dict_is_empty
+    procedure, public, pass(self) :: contains => dict_contains
+    procedure, public, pass(self) :: has_key  => dict_contains
+    procedure, public, pass(self) :: at       => dict_at
+    procedure, public, pass(self) :: ref      => dict_ref
+    procedure, public, pass(self) :: get_raw  => dict_get_raw
+
+    generic, public               :: get => dict_get_i1, dict_get_i2, dict_get_i4, dict_get_i8, &
+                                            dict_get_r4, dict_get_r8, &
+#ifdef FORTRAN_CONTAINER_HAS_REAL128
+                                            dict_get_r16, dict_get_c16, &
+#endif
+                                            dict_get_c4, dict_get_c8, &
+                                            dict_get_logical, dict_get_char, dict_get_string, &
+                                            dict_get_any, dict_get_list, dict_get_tuple, &
+                                            dict_get_dict, dict_get_set
+    procedure, private, pass(self) :: dict_get_i1, dict_get_i2, dict_get_i4, dict_get_i8
+    procedure, private, pass(self) :: dict_get_r4, dict_get_r8, dict_get_c4, dict_get_c8
+#ifdef FORTRAN_CONTAINER_HAS_REAL128
+    procedure, private, pass(self) :: dict_get_r16, dict_get_c16
+#endif
+    procedure, private, pass(self) :: dict_get_logical, dict_get_char, dict_get_string
+    procedure, private, pass(self) :: dict_get_any, dict_get_list, dict_get_tuple
+    procedure, private, pass(self) :: dict_get_dict, dict_get_set
+
+    procedure, public, pass(self)  :: get_int     => dict_get_int
+    procedure, public, pass(self)  :: get_int64   => dict_get_int64
+    procedure, public, pass(self)  :: get_real    => dict_get_real
+    procedure, public, pass(self)  :: get_real64  => dict_get_real64
+    procedure, public, pass(self)  :: get_logical => dict_get_logical_fn
+    procedure, public, pass(self)  :: get_str     => dict_get_str
+
+    !--- Mutators ---
+    procedure, public, pass(self) :: set        => dict_set
+    procedure, public, pass(self) :: setdefault => dict_setdefault
+    procedure, public, pass(self) :: pop        => dict_pop
+    procedure, public, pass(self) :: popitem    => dict_popitem
+    procedure, public, pass(self) :: erase      => dict_erase
+    procedure, public, pass(self) :: clear      => dict_clear
+    procedure, public, pass(self) :: update     => dict_update
+
+    !--- Views, copy & formatting ---
+    procedure, public, pass(self) :: keys   => dict_keys
+    procedure, public, pass(self) :: values => dict_values
+    procedure, public, pass(self) :: items  => dict_items
+    procedure, public, pass(self) :: copy   => dict_copy
+    procedure, public, pass(self) :: repr   => dict_repr
+
+    !--- Operators ---
+    generic, public               :: assignment(=) => dict_assign_dict
+    procedure, private, pass(lhs) :: dict_assign_dict
+    generic, public               :: operator(//) => dict_merge
+    procedure, private, pass(lhs) :: dict_merge
+    generic, public               :: operator(==) => dict_eq
+    procedure, private, pass(lhs) :: dict_eq
+    generic, public               :: operator(/=) => dict_ne
+    procedure, private, pass(lhs) :: dict_ne
+
+    !--- DTIO ---
+    generic, public               :: write(formatted) => dict_write_formatted
+    procedure, private, pass(dtv) :: dict_write_formatted
+  end type dict_t
+
+  !--- Python-like insertion-ordered hash set (`set_t`) ---
+  type :: set_t
+    private
+    integer                        :: count_    = 0
+    integer                        :: nentries_ = 0
+    integer                        :: used_     = 0
+    integer, allocatable           :: indices_(:)
+    type(set_entry_t), allocatable :: entries_(:)
+  contains
+    private
+
+    !--- Inspection ---
+    procedure, public, pass(self) :: len      => set_len
+    procedure, public, pass(self) :: is_empty => set_is_empty
+    procedure, public, pass(self) :: contains => set_contains
+
+    !--- Mutators ---
+    procedure, public, pass(self) :: add     => set_add
+    procedure, public, pass(self) :: remove  => set_remove
+    procedure, public, pass(self) :: discard => set_discard
+    procedure, public, pass(self) :: pop     => set_pop
+    procedure, public, pass(self) :: clear   => set_clear
+    procedure, public, pass(self) :: update  => set_update
+
+    !--- Set algebra ---
+    procedure, public, pass(lhs) :: union                => set_union
+    procedure, public, pass(lhs) :: intersection         => set_intersection
+    procedure, public, pass(lhs) :: difference           => set_difference
+    procedure, public, pass(lhs) :: symmetric_difference => set_symmetric_difference
+    procedure, public, pass(lhs) :: is_subset            => set_is_subset
+    procedure, public, pass(lhs) :: is_superset          => set_is_superset
+    procedure, public, pass(lhs) :: is_disjoint          => set_is_disjoint
+
+    !--- Conversions, copy & formatting ---
+    procedure, public, pass(self) :: copy     => set_copy
+    procedure, public, pass(self) :: to_list  => set_to_list
+    procedure, public, pass(self) :: to_tuple => set_to_tuple
+    procedure, public, pass(self) :: repr     => set_repr
+
+    !--- Operators ---
+    generic, public               :: assignment(=) => set_assign_set
+    procedure, private, pass(lhs) :: set_assign_set
+    generic, public               :: operator(==) => set_eq
+    procedure, private, pass(lhs) :: set_eq
+    generic, public               :: operator(/=) => set_ne
+    procedure, private, pass(lhs) :: set_ne
+    generic, public               :: operator(<=) => set_is_subset
+    generic, public               :: operator(<)  => set_is_proper_subset
+    procedure, private, pass(lhs) :: set_is_proper_subset
+    generic, public               :: operator(>=) => set_is_superset
+    generic, public               :: operator(>)  => set_is_proper_superset
+    procedure, private, pass(lhs) :: set_is_proper_superset
+    generic, public               :: operator(+)  => set_union
+    generic, public               :: operator(*)  => set_intersection
+    generic, public               :: operator(-)  => set_difference
+
+    !--- DTIO ---
+    generic, public               :: write(formatted) => set_write_formatted
+    procedure, private, pass(dtv) :: set_write_formatted
+  end type set_t
+
   !--- Generic constructors ---
   interface list
     module procedure list_empty
@@ -344,6 +502,21 @@ module container_types
     module procedure tuple_from_r8_arr
     module procedure tuple_from_str_arr
   end interface tuple
+
+  interface dict
+    module procedure dict_empty
+    module procedure dict_from_items
+  end interface dict
+
+  interface set
+    module procedure set_empty
+    module procedure set_from_any_arr
+    module procedure set_from_list
+    module procedure set_from_tuple
+    module procedure set_from_i4_arr
+    module procedure set_from_i8_arr
+    module procedure set_from_str_arr
+  end interface set
 
   !===========================================================================
   ! Separate module procedure interfaces (implemented in src/submodules/)
@@ -481,6 +654,16 @@ module container_types
       type(tuple_t), intent(in)   :: rhs
     end subroutine any_assign_tuple
 
+    module recursive subroutine any_assign_dict(lhs, rhs)
+      class(any_t), intent(inout) :: lhs
+      type(dict_t), intent(in)    :: rhs
+    end subroutine any_assign_dict
+
+    module recursive subroutine any_assign_set(lhs, rhs)
+      class(any_t), intent(inout) :: lhs
+      type(set_t), intent(in)     :: rhs
+    end subroutine any_assign_set
+
     module recursive subroutine any_compare(lhs, rhs, cmp, stat)
       class(any_t), intent(in) :: lhs, rhs
       integer, intent(out)     :: cmp, stat
@@ -555,6 +738,16 @@ module container_types
       class(any_t), intent(in) :: self
       logical                  :: res
     end function any_is_tuple
+
+    module pure function any_is_dict(self) result(res)
+      class(any_t), intent(in) :: self
+      logical                  :: res
+    end function any_is_dict
+
+    module pure function any_is_set(self) result(res)
+      class(any_t), intent(in) :: self
+      logical                  :: res
+    end function any_is_set
 
     module recursive function any_is_hashable(self) result(res)
       class(any_t), intent(in) :: self
@@ -658,6 +851,18 @@ module container_types
       integer, intent(out), optional :: stat
     end subroutine any_get_tuple
 
+    module subroutine any_get_dict(self, val, stat)
+      class(any_t), intent(in)       :: self
+      type(dict_t), intent(out)      :: val
+      integer, intent(out), optional :: stat
+    end subroutine any_get_dict
+
+    module subroutine any_get_set(self, val, stat)
+      class(any_t), intent(in)       :: self
+      type(set_t), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine any_get_set
+
     module subroutine any_get_raw(self, val, stat)
       class(any_t), intent(in)           :: self
       class(*), allocatable, intent(out) :: val
@@ -726,6 +931,16 @@ module container_types
       class(any_t), intent(in) :: self
       type(tuple_t)            :: val
     end function any_as_tuple
+
+    module function any_as_dict(self) result(val)
+      class(any_t), intent(in) :: self
+      type(dict_t)             :: val
+    end function any_as_dict
+
+    module function any_as_set(self) result(val)
+      class(any_t), intent(in) :: self
+      type(set_t)              :: val
+    end function any_as_set
 
     module recursive function any_hash(self, stat) result(h)
       class(any_t), intent(in)       :: self
@@ -1560,6 +1775,512 @@ module container_types
       integer, intent(out)            :: iostat
       character(len=*), intent(inout) :: iomsg
     end subroutine tuple_write_formatted
+  end interface
+
+  !--- Submodule: container_dict ---
+  interface
+    module function dict_empty() result(res)
+      type(dict_t) :: res
+    end function dict_empty
+
+    module function dict_from_items(items, stat) result(res)
+      type(list_t), intent(in)       :: items
+      integer, intent(out), optional :: stat
+      type(dict_t)                   :: res
+    end function dict_from_items
+
+    module pure function dict_len(self) result(n)
+      class(dict_t), intent(in) :: self
+      integer                   :: n
+    end function dict_len
+
+    module pure function dict_is_empty(self) result(res)
+      class(dict_t), intent(in) :: self
+      logical                   :: res
+    end function dict_is_empty
+
+    module function dict_contains(self, key) result(found)
+      class(dict_t), intent(in) :: self
+      class(*), intent(in)      :: key
+      logical                   :: found
+    end function dict_contains
+
+    module function dict_at(self, key, default) result(val)
+      class(dict_t), intent(in)      :: self
+      class(*), intent(in)           :: key
+      class(*), intent(in), optional :: default
+      type(any_t)                    :: val
+    end function dict_at
+
+    module function dict_ref(self, key) result(ptr)
+      class(dict_t), intent(in), target :: self
+      class(*), intent(in)              :: key
+      class(*), pointer                 :: ptr
+    end function dict_ref
+
+    module subroutine dict_get_raw(self, key, val, stat)
+      class(dict_t), intent(in)          :: self
+      class(*), intent(in)               :: key
+      class(*), allocatable, intent(out) :: val
+      integer, intent(out), optional     :: stat
+    end subroutine dict_get_raw
+
+    module subroutine dict_get_i1(self, key, val, stat)
+      class(dict_t), intent(in)      :: self
+      class(*), intent(in)           :: key
+      integer(i1), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine dict_get_i1
+
+    module subroutine dict_get_i2(self, key, val, stat)
+      class(dict_t), intent(in)      :: self
+      class(*), intent(in)           :: key
+      integer(i2), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine dict_get_i2
+
+    module subroutine dict_get_i4(self, key, val, stat)
+      class(dict_t), intent(in)      :: self
+      class(*), intent(in)           :: key
+      integer(i4), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine dict_get_i4
+
+    module subroutine dict_get_i8(self, key, val, stat)
+      class(dict_t), intent(in)      :: self
+      class(*), intent(in)           :: key
+      integer(i8), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine dict_get_i8
+
+    module subroutine dict_get_r4(self, key, val, stat)
+      class(dict_t), intent(in)      :: self
+      class(*), intent(in)           :: key
+      real(r4), intent(out)          :: val
+      integer, intent(out), optional :: stat
+    end subroutine dict_get_r4
+
+    module subroutine dict_get_r8(self, key, val, stat)
+      class(dict_t), intent(in)      :: self
+      class(*), intent(in)           :: key
+      real(r8), intent(out)          :: val
+      integer, intent(out), optional :: stat
+    end subroutine dict_get_r8
+
+#ifdef FORTRAN_CONTAINER_HAS_REAL128
+    module subroutine dict_get_r16(self, key, val, stat)
+      class(dict_t), intent(in)      :: self
+      class(*), intent(in)           :: key
+      real(r16), intent(out)         :: val
+      integer, intent(out), optional :: stat
+    end subroutine dict_get_r16
+
+    module subroutine dict_get_c16(self, key, val, stat)
+      class(dict_t), intent(in)      :: self
+      class(*), intent(in)           :: key
+      complex(r16), intent(out)      :: val
+      integer, intent(out), optional :: stat
+    end subroutine dict_get_c16
+#endif
+
+    module subroutine dict_get_c4(self, key, val, stat)
+      class(dict_t), intent(in)      :: self
+      class(*), intent(in)           :: key
+      complex(r4), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine dict_get_c4
+
+    module subroutine dict_get_c8(self, key, val, stat)
+      class(dict_t), intent(in)      :: self
+      class(*), intent(in)           :: key
+      complex(r8), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine dict_get_c8
+
+    module subroutine dict_get_logical(self, key, val, stat)
+      class(dict_t), intent(in)      :: self
+      class(*), intent(in)           :: key
+      logical, intent(out)           :: val
+      integer, intent(out), optional :: stat
+    end subroutine dict_get_logical
+
+    module subroutine dict_get_char(self, key, val, stat)
+      class(dict_t), intent(in)                  :: self
+      class(*), intent(in)                       :: key
+      character(len=:), allocatable, intent(out) :: val
+      integer, intent(out), optional             :: stat
+    end subroutine dict_get_char
+
+    module subroutine dict_get_string(self, key, val, stat)
+      class(dict_t), intent(in)      :: self
+      class(*), intent(in)           :: key
+      type(string_t), intent(out)    :: val
+      integer, intent(out), optional :: stat
+    end subroutine dict_get_string
+
+    module subroutine dict_get_any(self, key, val, stat)
+      class(dict_t), intent(in)      :: self
+      class(*), intent(in)           :: key
+      type(any_t), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine dict_get_any
+
+    module subroutine dict_get_list(self, key, val, stat)
+      class(dict_t), intent(in)      :: self
+      class(*), intent(in)           :: key
+      type(list_t), intent(out)      :: val
+      integer, intent(out), optional :: stat
+    end subroutine dict_get_list
+
+    module subroutine dict_get_tuple(self, key, val, stat)
+      class(dict_t), intent(in)      :: self
+      class(*), intent(in)           :: key
+      type(tuple_t), intent(out)     :: val
+      integer, intent(out), optional :: stat
+    end subroutine dict_get_tuple
+
+    module subroutine dict_get_dict(self, key, val, stat)
+      class(dict_t), intent(in)      :: self
+      class(*), intent(in)           :: key
+      type(dict_t), intent(out)      :: val
+      integer, intent(out), optional :: stat
+    end subroutine dict_get_dict
+
+    module subroutine dict_get_set(self, key, val, stat)
+      class(dict_t), intent(in)      :: self
+      class(*), intent(in)           :: key
+      type(set_t), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine dict_get_set
+
+    module function dict_get_int(self, key, default) result(val)
+      class(dict_t), intent(in)         :: self
+      class(*), intent(in)              :: key
+      integer(i4), intent(in), optional :: default
+      integer(i4)                       :: val
+    end function dict_get_int
+
+    module function dict_get_int64(self, key, default) result(val)
+      class(dict_t), intent(in)         :: self
+      class(*), intent(in)              :: key
+      integer(i8), intent(in), optional :: default
+      integer(i8)                       :: val
+    end function dict_get_int64
+
+    module function dict_get_real(self, key, default) result(val)
+      class(dict_t), intent(in)      :: self
+      class(*), intent(in)           :: key
+      real(r4), intent(in), optional :: default
+      real(r4)                       :: val
+    end function dict_get_real
+
+    module function dict_get_real64(self, key, default) result(val)
+      class(dict_t), intent(in)      :: self
+      class(*), intent(in)           :: key
+      real(r8), intent(in), optional :: default
+      real(r8)                       :: val
+    end function dict_get_real64
+
+    module function dict_get_logical_fn(self, key, default) result(val)
+      class(dict_t), intent(in)     :: self
+      class(*), intent(in)          :: key
+      logical, intent(in), optional :: default
+      logical                       :: val
+    end function dict_get_logical_fn
+
+    module function dict_get_str(self, key, default) result(val)
+      class(dict_t), intent(in)              :: self
+      class(*), intent(in)                   :: key
+      character(len=*), intent(in), optional :: default
+      type(string_t)                         :: val
+    end function dict_get_str
+
+    module subroutine dict_set(self, key, val, stat)
+      class(dict_t), intent(inout)   :: self
+      class(*), intent(in)           :: key
+      class(*), intent(in)           :: val
+      integer, intent(out), optional :: stat
+    end subroutine dict_set
+
+    module subroutine dict_setdefault(self, key, default_val, val, stat)
+      class(dict_t), intent(inout)       :: self
+      class(*), intent(in)               :: key
+      class(*), intent(in)               :: default_val
+      type(any_t), intent(out), optional :: val
+      integer, intent(out), optional     :: stat
+    end subroutine dict_setdefault
+
+    module subroutine dict_pop(self, key, val, stat)
+      class(dict_t), intent(inout)       :: self
+      class(*), intent(in)               :: key
+      type(any_t), intent(out), optional :: val
+      integer, intent(out), optional     :: stat
+    end subroutine dict_pop
+
+    module subroutine dict_popitem(self, key, val, stat)
+      class(dict_t), intent(inout)       :: self
+      type(any_t), intent(out), optional :: key
+      type(any_t), intent(out), optional :: val
+      integer, intent(out), optional     :: stat
+    end subroutine dict_popitem
+
+    module subroutine dict_erase(self, key, stat)
+      class(dict_t), intent(inout)   :: self
+      class(*), intent(in)           :: key
+      integer, intent(out), optional :: stat
+    end subroutine dict_erase
+
+    module subroutine dict_clear(self)
+      class(dict_t), intent(inout) :: self
+    end subroutine dict_clear
+
+    module subroutine dict_update(self, other)
+      class(dict_t), intent(inout) :: self
+      type(dict_t), intent(in)     :: other
+    end subroutine dict_update
+
+    module function dict_keys(self) result(res)
+      class(dict_t), intent(in) :: self
+      type(list_t)              :: res
+    end function dict_keys
+
+    module function dict_values(self) result(res)
+      class(dict_t), intent(in) :: self
+      type(list_t)              :: res
+    end function dict_values
+
+    module function dict_items(self) result(res)
+      class(dict_t), intent(in) :: self
+      type(list_t)              :: res
+    end function dict_items
+
+    module function dict_copy(self) result(res)
+      class(dict_t), intent(in) :: self
+      type(dict_t)              :: res
+    end function dict_copy
+
+    module recursive subroutine dict_append_repr(self, buf)
+      class(dict_t), intent(in)     :: self
+      type(string_t), intent(inout) :: buf
+    end subroutine dict_append_repr
+
+    module recursive function dict_repr(self) result(s)
+      class(dict_t), intent(in) :: self
+      type(string_t)            :: s
+    end function dict_repr
+
+    module recursive subroutine dict_assign_dict(lhs, rhs)
+      class(dict_t), intent(inout) :: lhs
+      class(dict_t), intent(in)    :: rhs
+    end subroutine dict_assign_dict
+
+    module function dict_merge(lhs, rhs) result(res)
+      class(dict_t), intent(in) :: lhs, rhs
+      type(dict_t)              :: res
+    end function dict_merge
+
+    module recursive function dict_eq(lhs, rhs) result(eq)
+      class(dict_t), intent(in) :: lhs, rhs
+      logical                   :: eq
+    end function dict_eq
+
+    module recursive function dict_ne(lhs, rhs) result(ne)
+      class(dict_t), intent(in) :: lhs, rhs
+      logical                   :: ne
+    end function dict_ne
+
+    module subroutine dict_write_formatted(dtv, unit, iotype, v_list, iostat, iomsg)
+      class(dict_t), intent(in)       :: dtv
+      integer, intent(in)             :: unit
+      character(len=*), intent(in)    :: iotype
+      integer, intent(in)             :: v_list(:)
+      integer, intent(out)            :: iostat
+      character(len=*), intent(inout) :: iomsg
+    end subroutine dict_write_formatted
+  end interface
+
+  !--- Submodule: container_set ---
+  interface
+    module function set_empty() result(res)
+      type(set_t) :: res
+    end function set_empty
+
+    module function set_from_any_arr(items) result(res)
+      type(any_t), intent(in) :: items(:)
+      type(set_t)             :: res
+    end function set_from_any_arr
+
+    module function set_from_list(lst) result(res)
+      type(list_t), intent(in) :: lst
+      type(set_t)              :: res
+    end function set_from_list
+
+    module function set_from_tuple(tup) result(res)
+      type(tuple_t), intent(in) :: tup
+      type(set_t)               :: res
+    end function set_from_tuple
+
+    module function set_from_i4_arr(arr) result(res)
+      integer(i4), intent(in) :: arr(:)
+      type(set_t)             :: res
+    end function set_from_i4_arr
+
+    module function set_from_i8_arr(arr) result(res)
+      integer(i8), intent(in) :: arr(:)
+      type(set_t)             :: res
+    end function set_from_i8_arr
+
+    module function set_from_str_arr(arr) result(res)
+      type(string_t), intent(in) :: arr(:)
+      type(set_t)                :: res
+    end function set_from_str_arr
+
+    module function set_of(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12) result(res)
+      class(*), intent(in), optional :: a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12
+      type(set_t)                    :: res
+    end function set_of
+
+    module pure function set_len(self) result(n)
+      class(set_t), intent(in) :: self
+      integer                  :: n
+    end function set_len
+
+    module pure function set_is_empty(self) result(res)
+      class(set_t), intent(in) :: self
+      logical                  :: res
+    end function set_is_empty
+
+    module function set_contains(self, val) result(found)
+      class(set_t), intent(in) :: self
+      class(*), intent(in)     :: val
+      logical                  :: found
+    end function set_contains
+
+    module subroutine set_add(self, val, stat)
+      class(set_t), intent(inout)    :: self
+      class(*), intent(in)           :: val
+      integer, intent(out), optional :: stat
+    end subroutine set_add
+
+    module subroutine set_remove(self, val, stat)
+      class(set_t), intent(inout)    :: self
+      class(*), intent(in)           :: val
+      integer, intent(out), optional :: stat
+    end subroutine set_remove
+
+    module subroutine set_discard(self, val)
+      class(set_t), intent(inout) :: self
+      class(*), intent(in)        :: val
+    end subroutine set_discard
+
+    module subroutine set_pop(self, val, stat)
+      class(set_t), intent(inout)        :: self
+      type(any_t), intent(out), optional :: val
+      integer, intent(out), optional     :: stat
+    end subroutine set_pop
+
+    module subroutine set_clear(self)
+      class(set_t), intent(inout) :: self
+    end subroutine set_clear
+
+    module subroutine set_update(self, other)
+      class(set_t), intent(inout) :: self
+      type(set_t), intent(in)     :: other
+    end subroutine set_update
+
+    module function set_union(lhs, rhs) result(res)
+      class(set_t), intent(in) :: lhs, rhs
+      type(set_t)              :: res
+    end function set_union
+
+    module function set_intersection(lhs, rhs) result(res)
+      class(set_t), intent(in) :: lhs, rhs
+      type(set_t)              :: res
+    end function set_intersection
+
+    module function set_difference(lhs, rhs) result(res)
+      class(set_t), intent(in) :: lhs, rhs
+      type(set_t)              :: res
+    end function set_difference
+
+    module function set_symmetric_difference(lhs, rhs) result(res)
+      class(set_t), intent(in) :: lhs, rhs
+      type(set_t)              :: res
+    end function set_symmetric_difference
+
+    module function set_is_subset(lhs, rhs) result(res)
+      class(set_t), intent(in) :: lhs, rhs
+      logical                  :: res
+    end function set_is_subset
+
+    module function set_is_proper_subset(lhs, rhs) result(res)
+      class(set_t), intent(in) :: lhs, rhs
+      logical                  :: res
+    end function set_is_proper_subset
+
+    module function set_is_superset(lhs, rhs) result(res)
+      class(set_t), intent(in) :: lhs, rhs
+      logical                  :: res
+    end function set_is_superset
+
+    module function set_is_proper_superset(lhs, rhs) result(res)
+      class(set_t), intent(in) :: lhs, rhs
+      logical                  :: res
+    end function set_is_proper_superset
+
+    module function set_is_disjoint(lhs, rhs) result(res)
+      class(set_t), intent(in) :: lhs, rhs
+      logical                  :: res
+    end function set_is_disjoint
+
+    module function set_copy(self) result(res)
+      class(set_t), intent(in) :: self
+      type(set_t)              :: res
+    end function set_copy
+
+    module function set_to_list(self) result(res)
+      class(set_t), intent(in) :: self
+      type(list_t)             :: res
+    end function set_to_list
+
+    module function set_to_tuple(self) result(res)
+      class(set_t), intent(in) :: self
+      type(tuple_t)            :: res
+    end function set_to_tuple
+
+    module recursive subroutine set_append_repr(self, buf)
+      class(set_t), intent(in)      :: self
+      type(string_t), intent(inout) :: buf
+    end subroutine set_append_repr
+
+    module recursive function set_repr(self) result(s)
+      class(set_t), intent(in) :: self
+      type(string_t)           :: s
+    end function set_repr
+
+    module recursive subroutine set_assign_set(lhs, rhs)
+      class(set_t), intent(inout) :: lhs
+      class(set_t), intent(in)    :: rhs
+    end subroutine set_assign_set
+
+    module recursive function set_eq(lhs, rhs) result(eq)
+      class(set_t), intent(in) :: lhs, rhs
+      logical                  :: eq
+    end function set_eq
+
+    module recursive function set_ne(lhs, rhs) result(ne)
+      class(set_t), intent(in) :: lhs, rhs
+      logical                  :: ne
+    end function set_ne
+
+    module subroutine set_write_formatted(dtv, unit, iotype, v_list, iostat, iomsg)
+      class(set_t), intent(in)        :: dtv
+      integer, intent(in)             :: unit
+      character(len=*), intent(in)    :: iotype
+      integer, intent(in)             :: v_list(:)
+      integer, intent(out)            :: iostat
+      character(len=*), intent(inout) :: iomsg
+    end subroutine set_write_formatted
   end interface
 
 end module container_types

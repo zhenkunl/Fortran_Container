@@ -46,6 +46,8 @@ set(
   test_any
   test_list
   test_tuple
+  test_dict
+  test_set
 )
 
 foreach(test_name IN LISTS test_names)

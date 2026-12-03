@@ -1,0 +1,6 @@
+[submodule "lib/Fortran_String"]
+	path = lib/Fortran_String
+	url = https://github.com/zhenkunl/Fortran_String
+[submodule "lib/Fortran_UnitTest"]
+	path = lib/Fortran_UnitTest
+	url = https://github.com/zhenkunl/Fortran_UnitTest

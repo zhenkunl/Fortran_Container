@@ -1,0 +1,1433 @@
+!> Core module defining Fortran_Container derived types (`hashable_t`, `any_t`,
+!> `list_t`, `tuple_t`), error status codes, and submodule procedure interfaces.
+!>
+!> Implementations are split across Fortran 2008 submodules under
+!> `src/submodules/` for clean modularity and fast incremental builds.
+module container_types
+  use iso_fortran_env, only: i1 => int8, i2 => int16, i4 => int32, i8 => int64, &
+                             r4 => real32, r8 => real64
+#ifdef FORTRAN_CONTAINER_HAS_REAL128
+  use iso_fortran_env, only: r16 => real128
+#endif
+  use string, only: string_t
+  implicit none
+  private
+
+  public :: hashable_t, any_t, list_t, tuple_t
+  public :: any, none_val, list, list_of, tuple, tuple_of
+  public :: CONTAINER_OK, CONTAINER_ERR_INDEX, CONTAINER_ERR_KEY, &
+            CONTAINER_ERR_TYPE, CONTAINER_ERR_EMPTY, CONTAINER_ERR_UNHASHABLE, &
+            CONTAINER_ERR_UNPACK, CONTAINER_ERR_VALUE
+
+  !--- Status codes ---
+  integer, parameter :: CONTAINER_OK             = 0
+  integer, parameter :: CONTAINER_ERR_INDEX      = 1
+  integer, parameter :: CONTAINER_ERR_KEY        = 2
+  integer, parameter :: CONTAINER_ERR_TYPE       = 3
+  integer, parameter :: CONTAINER_ERR_EMPTY      = 4
+  integer, parameter :: CONTAINER_ERR_UNHASHABLE = 5
+  integer, parameter :: CONTAINER_ERR_UNPACK     = 6
+  integer, parameter :: CONTAINER_ERR_VALUE      = 7
+
+  !--- Abstract extensibility interface for custom hashable user types ---
+  type, abstract :: hashable_t
+  contains
+    procedure(hashable_equals_iface), deferred, pass(self) :: equals
+    procedure(hashable_hash_iface),   deferred, pass(self) :: hash
+    procedure(hashable_repr_iface),   deferred, pass(self) :: repr
+  end type hashable_t
+
+  abstract interface
+    function hashable_equals_iface(self, other) result(eq)
+      import :: hashable_t
+      class(hashable_t), intent(in) :: self
+      class(*), intent(in)          :: other
+      logical                       :: eq
+    end function hashable_equals_iface
+
+    function hashable_hash_iface(self) result(h)
+      import :: hashable_t, i8
+      class(hashable_t), intent(in) :: self
+      integer(i8)                   :: h
+    end function hashable_hash_iface
+
+    function hashable_repr_iface(self) result(s)
+      import :: hashable_t, string_t
+      class(hashable_t), intent(in) :: self
+      type(string_t)                :: s
+    end function hashable_repr_iface
+  end interface
+
+  !--- Unlimited-polymorphic dynamic value box (`any_t`) ---
+  type :: any_t
+    private
+    class(*), allocatable :: val_
+  contains
+    private
+
+    !--- Value assignment (preserves intrinsic any_t = any_t deep copy) ---
+    generic, public               :: assignment(=) => any_assign_i1, any_assign_i2, &
+                                                      any_assign_i4, any_assign_i8, &
+                                                      any_assign_r4, any_assign_r8, &
+#ifdef FORTRAN_CONTAINER_HAS_REAL128
+                                                      any_assign_r16, any_assign_c16, &
+#endif
+                                                      any_assign_c4, any_assign_c8, &
+                                                      any_assign_logical, any_assign_char, &
+                                                      any_assign_string, any_assign_list, &
+                                                      any_assign_tuple
+    procedure, private, pass(lhs) :: any_assign_i1, any_assign_i2, any_assign_i4, any_assign_i8
+    procedure, private, pass(lhs) :: any_assign_r4, any_assign_r8, any_assign_c4, any_assign_c8
+#ifdef FORTRAN_CONTAINER_HAS_REAL128
+    procedure, private, pass(lhs) :: any_assign_r16, any_assign_c16
+#endif
+    procedure, private, pass(lhs) :: any_assign_logical, any_assign_char, any_assign_string
+    procedure, private, pass(lhs) :: any_assign_list, any_assign_tuple
+
+    !--- Relational operators ---
+    generic, public               :: operator(==) => any_eq
+    procedure, private, pass(lhs) :: any_eq
+    generic, public               :: operator(/=) => any_ne
+    procedure, private, pass(lhs) :: any_ne
+    generic, public               :: operator(<)  => any_lt
+    procedure, private, pass(lhs) :: any_lt
+    generic, public               :: operator(<=) => any_le
+    procedure, private, pass(lhs) :: any_le
+    generic, public               :: operator(>)  => any_gt
+    procedure, private, pass(lhs) :: any_gt
+    generic, public               :: operator(>=) => any_ge
+    procedure, private, pass(lhs) :: any_ge
+
+    !--- Type predicates & metadata ---
+    procedure, public, pass(self) :: is_none     => any_is_none
+    procedure, public, pass(self) :: is_int      => any_is_int
+    procedure, public, pass(self) :: is_real     => any_is_real
+    procedure, public, pass(self) :: is_complex  => any_is_complex
+    procedure, public, pass(self) :: is_logical  => any_is_logical
+    procedure, public, pass(self) :: is_string   => any_is_string
+    procedure, public, pass(self) :: is_list     => any_is_list
+    procedure, public, pass(self) :: is_tuple    => any_is_tuple
+    procedure, public, pass(self) :: is_hashable => any_is_hashable
+    procedure, public, pass(self) :: type_name   => any_type_name
+
+    !--- Typed extraction ---
+    generic, public               :: get => any_get_i1, any_get_i2, any_get_i4, any_get_i8, &
+                                            any_get_r4, any_get_r8, &
+#ifdef FORTRAN_CONTAINER_HAS_REAL128
+                                            any_get_r16, any_get_c16, &
+#endif
+                                            any_get_c4, any_get_c8, &
+                                            any_get_logical, any_get_char, any_get_string, &
+                                            any_get_list, any_get_tuple
+    procedure, private, pass(self) :: any_get_i1, any_get_i2, any_get_i4, any_get_i8
+    procedure, private, pass(self) :: any_get_r4, any_get_r8, any_get_c4, any_get_c8
+#ifdef FORTRAN_CONTAINER_HAS_REAL128
+    procedure, private, pass(self) :: any_get_r16, any_get_c16
+#endif
+    procedure, private, pass(self) :: any_get_logical, any_get_char, any_get_string
+    procedure, private, pass(self) :: any_get_list, any_get_tuple
+
+    procedure, public, pass(self) :: get_raw    => any_get_raw
+    procedure, public, pass(self) :: ref        => any_ref
+
+    !--- Convenience extraction functions ---
+    procedure, public, pass(self) :: as_int       => any_as_int
+    procedure, public, pass(self) :: as_int64     => any_as_int64
+    procedure, public, pass(self) :: as_real      => any_as_real
+    procedure, public, pass(self) :: as_real64    => any_as_real64
+    procedure, public, pass(self) :: as_complex   => any_as_complex
+    procedure, public, pass(self) :: as_complex64 => any_as_complex64
+    procedure, public, pass(self) :: as_logical   => any_as_logical
+    procedure, public, pass(self) :: as_string    => any_as_string
+    procedure, public, pass(self) :: as_list      => any_as_list
+    procedure, public, pass(self) :: as_tuple     => any_as_tuple
+
+    !--- Hashing, formatting & clearing ---
+    procedure, public, pass(self) :: hash  => any_hash
+    procedure, public, pass(self) :: repr  => any_repr
+    procedure, public, pass(self) :: str   => any_str
+    procedure, public, pass(self) :: clear => any_clear
+
+    !--- DTIO ---
+    generic, public               :: write(formatted) => any_write_formatted
+    procedure, private, pass(dtv) :: any_write_formatted
+  end type any_t
+
+  !--- Mutable Python-like dynamic list (`list_t`) ---
+  type :: list_t
+    private
+    integer                   :: size_ = 0
+    type(any_t), allocatable  :: data_(:)
+  contains
+    private
+
+    !--- Inspection & indexing ---
+    procedure, public, pass(self) :: len      => list_len
+    procedure, public, pass(self) :: capacity => list_capacity
+    procedure, public, pass(self) :: is_empty => list_is_empty
+    procedure, public, pass(self) :: at       => list_at
+    procedure, public, pass(self) :: front    => list_front
+    procedure, public, pass(self) :: back     => list_back
+    procedure, public, pass(self) :: ref      => list_ref
+    procedure, public, pass(self) :: get_raw  => list_get_raw
+
+    generic, public               :: get => list_get_i1, list_get_i2, list_get_i4, list_get_i8, &
+                                            list_get_r4, list_get_r8, &
+#ifdef FORTRAN_CONTAINER_HAS_REAL128
+                                            list_get_r16, list_get_c16, &
+#endif
+                                            list_get_c4, list_get_c8, &
+                                            list_get_logical, list_get_char, list_get_string, &
+                                            list_get_any, list_get_list, list_get_tuple
+    procedure, private, pass(self) :: list_get_i1, list_get_i2, list_get_i4, list_get_i8
+    procedure, private, pass(self) :: list_get_r4, list_get_r8, list_get_c4, list_get_c8
+#ifdef FORTRAN_CONTAINER_HAS_REAL128
+    procedure, private, pass(self) :: list_get_r16, list_get_c16
+#endif
+    procedure, private, pass(self) :: list_get_logical, list_get_char, list_get_string
+    procedure, private, pass(self) :: list_get_any, list_get_list, list_get_tuple
+
+    !--- Search & queries ---
+    procedure, public, pass(self) :: contains => list_contains
+    procedure, public, pass(self) :: index    => list_index
+    procedure, public, pass(self) :: count    => list_count
+
+    !--- Mutators ---
+    procedure, public, pass(self) :: append => list_append
+    generic, public               :: extend => list_extend_list, list_extend_tuple, list_extend_any_arr
+    procedure, private, pass(self) :: list_extend_list, list_extend_tuple, list_extend_any_arr
+    procedure, public, pass(self) :: insert        => list_insert
+    procedure, public, pass(self) :: set           => list_set
+    procedure, public, pass(self) :: pop           => list_pop
+    procedure, public, pass(self) :: remove        => list_remove
+    procedure, public, pass(self) :: erase         => list_erase
+    procedure, public, pass(self) :: clear         => list_clear
+    procedure, public, pass(self) :: reverse       => list_reverse
+    procedure, public, pass(self) :: sort          => list_sort
+    procedure, public, pass(self) :: reserve       => list_reserve
+    procedure, public, pass(self) :: shrink_to_fit => list_shrink_to_fit
+
+    !--- Copy, slice, conversion & formatting ---
+    procedure, public, pass(self) :: copy     => list_copy
+    procedure, public, pass(self) :: slice    => list_slice
+    procedure, public, pass(self) :: to_tuple => list_to_tuple
+    procedure, public, pass(self) :: repr     => list_repr
+
+    !--- Operators ---
+    generic, public               :: operator(//) => list_concat
+    procedure, private, pass(lhs) :: list_concat
+    generic, public               :: operator(*)  => list_mul_int, int_mul_list
+    procedure, private, pass(lhs) :: list_mul_int
+    procedure, private, pass(rhs) :: int_mul_list
+    generic, public               :: operator(==) => list_eq
+    procedure, private, pass(lhs) :: list_eq
+    generic, public               :: operator(/=) => list_ne
+    procedure, private, pass(lhs) :: list_ne
+    generic, public               :: operator(<)  => list_lt
+    procedure, private, pass(lhs) :: list_lt
+    generic, public               :: operator(<=) => list_le
+    procedure, private, pass(lhs) :: list_le
+    generic, public               :: operator(>)  => list_gt
+    procedure, private, pass(lhs) :: list_gt
+    generic, public               :: operator(>=) => list_ge
+    procedure, private, pass(lhs) :: list_ge
+
+    !--- DTIO ---
+    generic, public               :: write(formatted) => list_write_formatted
+    procedure, private, pass(dtv) :: list_write_formatted
+  end type list_t
+
+  !--- Immutable Python-like sequence (`tuple_t`) ---
+  type :: tuple_t
+    private
+    type(any_t), allocatable :: data_(:)
+  contains
+    private
+
+    !--- Inspection & indexing ---
+    procedure, public, pass(self) :: len      => tuple_len
+    procedure, public, pass(self) :: is_empty => tuple_is_empty
+    procedure, public, pass(self) :: at       => tuple_at
+    procedure, public, pass(self) :: front    => tuple_front
+    procedure, public, pass(self) :: back     => tuple_back
+    procedure, public, pass(self) :: ref      => tuple_ref
+    procedure, public, pass(self) :: get_raw  => tuple_get_raw
+
+    generic, public               :: get => tuple_get_i1, tuple_get_i2, tuple_get_i4, tuple_get_i8, &
+                                            tuple_get_r4, tuple_get_r8, &
+#ifdef FORTRAN_CONTAINER_HAS_REAL128
+                                            tuple_get_r16, tuple_get_c16, &
+#endif
+                                            tuple_get_c4, tuple_get_c8, &
+                                            tuple_get_logical, tuple_get_char, tuple_get_string, &
+                                            tuple_get_any, tuple_get_list, tuple_get_tuple
+    procedure, private, pass(self) :: tuple_get_i1, tuple_get_i2, tuple_get_i4, tuple_get_i8
+    procedure, private, pass(self) :: tuple_get_r4, tuple_get_r8, tuple_get_c4, tuple_get_c8
+#ifdef FORTRAN_CONTAINER_HAS_REAL128
+    procedure, private, pass(self) :: tuple_get_r16, tuple_get_c16
+#endif
+    procedure, private, pass(self) :: tuple_get_logical, tuple_get_char, tuple_get_string
+    procedure, private, pass(self) :: tuple_get_any, tuple_get_list, tuple_get_tuple
+
+    !--- Search, slicing, unpacking & conversion ---
+    procedure, public, pass(self) :: contains    => tuple_contains
+    procedure, public, pass(self) :: index       => tuple_index
+    procedure, public, pass(self) :: count       => tuple_count
+    procedure, public, pass(self) :: slice       => tuple_slice
+    procedure, public, pass(self) :: unpack      => tuple_unpack
+    procedure, public, pass(self) :: to_list     => tuple_to_list
+    procedure, public, pass(self) :: is_hashable => tuple_is_hashable
+    procedure, public, pass(self) :: hash        => tuple_hash
+    procedure, public, pass(self) :: repr        => tuple_repr
+
+    !--- Operators ---
+    generic, public               :: operator(//) => tuple_concat
+    procedure, private, pass(lhs) :: tuple_concat
+    generic, public               :: operator(*)  => tuple_mul_int, int_mul_tuple
+    procedure, private, pass(lhs) :: tuple_mul_int
+    procedure, private, pass(rhs) :: int_mul_tuple
+    generic, public               :: operator(==) => tuple_eq
+    procedure, private, pass(lhs) :: tuple_eq
+    generic, public               :: operator(/=) => tuple_ne
+    procedure, private, pass(lhs) :: tuple_ne
+    generic, public               :: operator(<)  => tuple_lt
+    procedure, private, pass(lhs) :: tuple_lt
+    generic, public               :: operator(<=) => tuple_le
+    procedure, private, pass(lhs) :: tuple_le
+    generic, public               :: operator(>)  => tuple_gt
+    procedure, private, pass(lhs) :: tuple_gt
+    generic, public               :: operator(>=) => tuple_ge
+    procedure, private, pass(lhs) :: tuple_ge
+
+    !--- DTIO ---
+    generic, public               :: write(formatted) => tuple_write_formatted
+    procedure, private, pass(dtv) :: tuple_write_formatted
+  end type tuple_t
+
+  !--- Generic constructors ---
+  interface list
+    module procedure list_empty
+    module procedure list_from_any_arr
+    module procedure list_from_tuple
+    module procedure list_from_i4_arr
+    module procedure list_from_i8_arr
+    module procedure list_from_r4_arr
+    module procedure list_from_r8_arr
+    module procedure list_from_str_arr
+  end interface list
+
+  interface tuple
+    module procedure tuple_empty
+    module procedure tuple_from_any_arr
+    module procedure tuple_from_list
+    module procedure tuple_from_i4_arr
+    module procedure tuple_from_i8_arr
+    module procedure tuple_from_r4_arr
+    module procedure tuple_from_r8_arr
+    module procedure tuple_from_str_arr
+  end interface tuple
+
+  !===========================================================================
+  ! Separate module procedure interfaces (implemented in src/submodules/)
+  !===========================================================================
+
+  !--- Submodule: container_helpers (private internal utilities) ---
+  interface
+    module pure function normalize_index(idx, n) result(norm)
+      integer, intent(in) :: idx, n
+      integer             :: norm
+    end function normalize_index
+
+    module pure subroutine compute_slice_bounds(n, start, end, step, s, e, st, count)
+      integer, intent(in)           :: n
+      integer, intent(in), optional :: start, end, step
+      integer, intent(out)          :: s, e, st, count
+    end subroutine compute_slice_bounds
+
+    module pure function hash_mix_i8(x) result(h)
+      integer(i8), intent(in) :: x
+      integer(i8)             :: h
+    end function hash_mix_i8
+
+    module pure function hash_combine_i8(seed, val) result(h)
+      integer(i8), intent(in) :: seed, val
+      integer(i8)             :: h
+    end function hash_combine_i8
+
+    module pure function hash_bytes_char(s) result(h)
+      character(len=*), intent(in) :: s
+      integer(i8)                  :: h
+    end function hash_bytes_char
+
+    module pure function next_capacity(current, required) result(cap)
+      integer, intent(in) :: current, required
+      integer             :: cap
+    end function next_capacity
+
+    module pure function quote_repr_string(s) result(out)
+      character(len=*), intent(in) :: s
+      type(string_t)               :: out
+    end function quote_repr_string
+  end interface
+
+  !--- Submodule: container_any ---
+  interface
+    module function any(val) result(res)
+      class(*), intent(in) :: val
+      type(any_t)          :: res
+    end function any
+
+    module pure function none_val() result(res)
+      type(any_t) :: res
+    end function none_val
+
+    module subroutine any_assign_i1(lhs, rhs)
+      class(any_t), intent(out) :: lhs
+      integer(i1), intent(in)   :: rhs
+    end subroutine any_assign_i1
+
+    module subroutine any_assign_i2(lhs, rhs)
+      class(any_t), intent(out) :: lhs
+      integer(i2), intent(in)   :: rhs
+    end subroutine any_assign_i2
+
+    module subroutine any_assign_i4(lhs, rhs)
+      class(any_t), intent(out) :: lhs
+      integer(i4), intent(in)   :: rhs
+    end subroutine any_assign_i4
+
+    module subroutine any_assign_i8(lhs, rhs)
+      class(any_t), intent(out) :: lhs
+      integer(i8), intent(in)   :: rhs
+    end subroutine any_assign_i8
+
+    module subroutine any_assign_r4(lhs, rhs)
+      class(any_t), intent(out) :: lhs
+      real(r4), intent(in)      :: rhs
+    end subroutine any_assign_r4
+
+    module subroutine any_assign_r8(lhs, rhs)
+      class(any_t), intent(out) :: lhs
+      real(r8), intent(in)      :: rhs
+    end subroutine any_assign_r8
+
+#ifdef FORTRAN_CONTAINER_HAS_REAL128
+    module subroutine any_assign_r16(lhs, rhs)
+      class(any_t), intent(out) :: lhs
+      real(r16), intent(in)     :: rhs
+    end subroutine any_assign_r16
+
+    module subroutine any_assign_c16(lhs, rhs)
+      class(any_t), intent(out) :: lhs
+      complex(r16), intent(in)  :: rhs
+    end subroutine any_assign_c16
+#endif
+
+    module subroutine any_assign_c4(lhs, rhs)
+      class(any_t), intent(out) :: lhs
+      complex(r4), intent(in)   :: rhs
+    end subroutine any_assign_c4
+
+    module subroutine any_assign_c8(lhs, rhs)
+      class(any_t), intent(out) :: lhs
+      complex(r8), intent(in)   :: rhs
+    end subroutine any_assign_c8
+
+    module subroutine any_assign_logical(lhs, rhs)
+      class(any_t), intent(out) :: lhs
+      logical, intent(in)       :: rhs
+    end subroutine any_assign_logical
+
+    module subroutine any_assign_char(lhs, rhs)
+      class(any_t), intent(out)    :: lhs
+      character(len=*), intent(in) :: rhs
+    end subroutine any_assign_char
+
+    module subroutine any_assign_string(lhs, rhs)
+      class(any_t), intent(out)  :: lhs
+      type(string_t), intent(in) :: rhs
+    end subroutine any_assign_string
+
+    module subroutine any_assign_list(lhs, rhs)
+      class(any_t), intent(out) :: lhs
+      type(list_t), intent(in)  :: rhs
+    end subroutine any_assign_list
+
+    module subroutine any_assign_tuple(lhs, rhs)
+      class(any_t), intent(out) :: lhs
+      type(tuple_t), intent(in) :: rhs
+    end subroutine any_assign_tuple
+
+    module recursive subroutine any_compare(lhs, rhs, cmp, stat)
+      class(any_t), intent(in) :: lhs, rhs
+      integer, intent(out)     :: cmp, stat
+    end subroutine any_compare
+
+    module recursive function any_eq(lhs, rhs) result(eq)
+      class(any_t), intent(in) :: lhs, rhs
+      logical                  :: eq
+    end function any_eq
+
+    module recursive function any_ne(lhs, rhs) result(ne)
+      class(any_t), intent(in) :: lhs, rhs
+      logical                  :: ne
+    end function any_ne
+
+    module recursive function any_lt(lhs, rhs) result(lt)
+      class(any_t), intent(in) :: lhs, rhs
+      logical                  :: lt
+    end function any_lt
+
+    module recursive function any_le(lhs, rhs) result(le)
+      class(any_t), intent(in) :: lhs, rhs
+      logical                  :: le
+    end function any_le
+
+    module recursive function any_gt(lhs, rhs) result(gt)
+      class(any_t), intent(in) :: lhs, rhs
+      logical                  :: gt
+    end function any_gt
+
+    module recursive function any_ge(lhs, rhs) result(ge)
+      class(any_t), intent(in) :: lhs, rhs
+      logical                  :: ge
+    end function any_ge
+
+    module pure function any_is_none(self) result(res)
+      class(any_t), intent(in) :: self
+      logical                  :: res
+    end function any_is_none
+
+    module pure function any_is_int(self) result(res)
+      class(any_t), intent(in) :: self
+      logical                  :: res
+    end function any_is_int
+
+    module pure function any_is_real(self) result(res)
+      class(any_t), intent(in) :: self
+      logical                  :: res
+    end function any_is_real
+
+    module pure function any_is_complex(self) result(res)
+      class(any_t), intent(in) :: self
+      logical                  :: res
+    end function any_is_complex
+
+    module pure function any_is_logical(self) result(res)
+      class(any_t), intent(in) :: self
+      logical                  :: res
+    end function any_is_logical
+
+    module pure function any_is_string(self) result(res)
+      class(any_t), intent(in) :: self
+      logical                  :: res
+    end function any_is_string
+
+    module pure function any_is_list(self) result(res)
+      class(any_t), intent(in) :: self
+      logical                  :: res
+    end function any_is_list
+
+    module pure function any_is_tuple(self) result(res)
+      class(any_t), intent(in) :: self
+      logical                  :: res
+    end function any_is_tuple
+
+    module recursive function any_is_hashable(self) result(res)
+      class(any_t), intent(in) :: self
+      logical                  :: res
+    end function any_is_hashable
+
+    module function any_type_name(self) result(name)
+      class(any_t), intent(in) :: self
+      type(string_t)           :: name
+    end function any_type_name
+
+    module subroutine any_get_i1(self, val, stat)
+      class(any_t), intent(in)       :: self
+      integer(i1), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine any_get_i1
+
+    module subroutine any_get_i2(self, val, stat)
+      class(any_t), intent(in)       :: self
+      integer(i2), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine any_get_i2
+
+    module subroutine any_get_i4(self, val, stat)
+      class(any_t), intent(in)       :: self
+      integer(i4), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine any_get_i4
+
+    module subroutine any_get_i8(self, val, stat)
+      class(any_t), intent(in)       :: self
+      integer(i8), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine any_get_i8
+
+    module subroutine any_get_r4(self, val, stat)
+      class(any_t), intent(in)       :: self
+      real(r4), intent(out)          :: val
+      integer, intent(out), optional :: stat
+    end subroutine any_get_r4
+
+    module subroutine any_get_r8(self, val, stat)
+      class(any_t), intent(in)       :: self
+      real(r8), intent(out)          :: val
+      integer, intent(out), optional :: stat
+    end subroutine any_get_r8
+
+#ifdef FORTRAN_CONTAINER_HAS_REAL128
+    module subroutine any_get_r16(self, val, stat)
+      class(any_t), intent(in)       :: self
+      real(r16), intent(out)         :: val
+      integer, intent(out), optional :: stat
+    end subroutine any_get_r16
+
+    module subroutine any_get_c16(self, val, stat)
+      class(any_t), intent(in)       :: self
+      complex(r16), intent(out)      :: val
+      integer, intent(out), optional :: stat
+    end subroutine any_get_c16
+#endif
+
+    module subroutine any_get_c4(self, val, stat)
+      class(any_t), intent(in)       :: self
+      complex(r4), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine any_get_c4
+
+    module subroutine any_get_c8(self, val, stat)
+      class(any_t), intent(in)       :: self
+      complex(r8), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine any_get_c8
+
+    module subroutine any_get_logical(self, val, stat)
+      class(any_t), intent(in)       :: self
+      logical, intent(out)           :: val
+      integer, intent(out), optional :: stat
+    end subroutine any_get_logical
+
+    module subroutine any_get_char(self, val, stat)
+      class(any_t), intent(in)                   :: self
+      character(len=:), allocatable, intent(out) :: val
+      integer, intent(out), optional             :: stat
+    end subroutine any_get_char
+
+    module subroutine any_get_string(self, val, stat)
+      class(any_t), intent(in)       :: self
+      type(string_t), intent(out)    :: val
+      integer, intent(out), optional :: stat
+    end subroutine any_get_string
+
+    module subroutine any_get_list(self, val, stat)
+      class(any_t), intent(in)       :: self
+      type(list_t), intent(out)      :: val
+      integer, intent(out), optional :: stat
+    end subroutine any_get_list
+
+    module subroutine any_get_tuple(self, val, stat)
+      class(any_t), intent(in)       :: self
+      type(tuple_t), intent(out)     :: val
+      integer, intent(out), optional :: stat
+    end subroutine any_get_tuple
+
+    module subroutine any_get_raw(self, val, stat)
+      class(any_t), intent(in)           :: self
+      class(*), allocatable, intent(out) :: val
+      integer, intent(out), optional     :: stat
+    end subroutine any_get_raw
+
+    module function any_ref(self) result(ptr)
+      class(any_t), intent(in), target :: self
+      class(*), pointer                :: ptr
+    end function any_ref
+
+    module function any_as_int(self, default) result(val)
+      class(any_t), intent(in)         :: self
+      integer(i4), intent(in), optional :: default
+      integer(i4)                      :: val
+    end function any_as_int
+
+    module function any_as_int64(self, default) result(val)
+      class(any_t), intent(in)         :: self
+      integer(i8), intent(in), optional :: default
+      integer(i8)                      :: val
+    end function any_as_int64
+
+    module function any_as_real(self, default) result(val)
+      class(any_t), intent(in)      :: self
+      real(r4), intent(in), optional :: default
+      real(r4)                      :: val
+    end function any_as_real
+
+    module function any_as_real64(self, default) result(val)
+      class(any_t), intent(in)      :: self
+      real(r8), intent(in), optional :: default
+      real(r8)                      :: val
+    end function any_as_real64
+
+    module function any_as_complex(self, default) result(val)
+      class(any_t), intent(in)         :: self
+      complex(r4), intent(in), optional :: default
+      complex(r4)                      :: val
+    end function any_as_complex
+
+    module function any_as_complex64(self, default) result(val)
+      class(any_t), intent(in)         :: self
+      complex(r8), intent(in), optional :: default
+      complex(r8)                      :: val
+    end function any_as_complex64
+
+    module function any_as_logical(self, default) result(val)
+      class(any_t), intent(in)     :: self
+      logical, intent(in), optional :: default
+      logical                      :: val
+    end function any_as_logical
+
+    module function any_as_string(self, default) result(val)
+      class(any_t), intent(in)              :: self
+      character(len=*), intent(in), optional :: default
+      type(string_t)                        :: val
+    end function any_as_string
+
+    module function any_as_list(self) result(val)
+      class(any_t), intent(in) :: self
+      type(list_t)             :: val
+    end function any_as_list
+
+    module function any_as_tuple(self) result(val)
+      class(any_t), intent(in) :: self
+      type(tuple_t)            :: val
+    end function any_as_tuple
+
+    module recursive function any_hash(self, stat) result(h)
+      class(any_t), intent(in)       :: self
+      integer, intent(out), optional :: stat
+      integer(i8)                    :: h
+    end function any_hash
+
+    module recursive function any_repr(self) result(s)
+      class(any_t), intent(in) :: self
+      type(string_t)           :: s
+    end function any_repr
+
+    module recursive function any_str(self) result(s)
+      class(any_t), intent(in) :: self
+      type(string_t)           :: s
+    end function any_str
+
+    module subroutine any_clear(self)
+      class(any_t), intent(inout) :: self
+    end subroutine any_clear
+
+    module subroutine any_write_formatted(dtv, unit, iotype, v_list, iostat, iomsg)
+      class(any_t), intent(in)        :: dtv
+      integer, intent(in)             :: unit
+      character(len=*), intent(in)    :: iotype
+      integer, intent(in)             :: v_list(:)
+      integer, intent(out)            :: iostat
+      character(len=*), intent(inout) :: iomsg
+    end subroutine any_write_formatted
+  end interface
+
+  !--- Submodule: container_list ---
+  interface
+    module pure function list_empty() result(res)
+      type(list_t) :: res
+    end function list_empty
+
+    module function list_from_any_arr(items) result(res)
+      type(any_t), intent(in) :: items(:)
+      type(list_t)            :: res
+    end function list_from_any_arr
+
+    module function list_from_tuple(tup) result(res)
+      type(tuple_t), intent(in) :: tup
+      type(list_t)              :: res
+    end function list_from_tuple
+
+    module function list_from_i4_arr(arr) result(res)
+      integer(i4), intent(in) :: arr(:)
+      type(list_t)            :: res
+    end function list_from_i4_arr
+
+    module function list_from_i8_arr(arr) result(res)
+      integer(i8), intent(in) :: arr(:)
+      type(list_t)            :: res
+    end function list_from_i8_arr
+
+    module function list_from_r4_arr(arr) result(res)
+      real(r4), intent(in) :: arr(:)
+      type(list_t)         :: res
+    end function list_from_r4_arr
+
+    module function list_from_r8_arr(arr) result(res)
+      real(r8), intent(in) :: arr(:)
+      type(list_t)         :: res
+    end function list_from_r8_arr
+
+    module function list_from_str_arr(arr) result(res)
+      type(string_t), intent(in) :: arr(:)
+      type(list_t)               :: res
+    end function list_from_str_arr
+
+    module function list_of(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12) result(res)
+      class(*), intent(in), optional :: a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12
+      type(list_t)                   :: res
+    end function list_of
+
+    module pure function list_len(self) result(n)
+      class(list_t), intent(in) :: self
+      integer                   :: n
+    end function list_len
+
+    module pure function list_capacity(self) result(cap)
+      class(list_t), intent(in) :: self
+      integer                   :: cap
+    end function list_capacity
+
+    module pure function list_is_empty(self) result(res)
+      class(list_t), intent(in) :: self
+      logical                   :: res
+    end function list_is_empty
+
+    module function list_at(self, idx) result(item)
+      class(list_t), intent(in) :: self
+      integer, intent(in)       :: idx
+      type(any_t)               :: item
+    end function list_at
+
+    module function list_front(self) result(item)
+      class(list_t), intent(in) :: self
+      type(any_t)               :: item
+    end function list_front
+
+    module function list_back(self) result(item)
+      class(list_t), intent(in) :: self
+      type(any_t)               :: item
+    end function list_back
+
+    module function list_ref(self, idx) result(ptr)
+      class(list_t), intent(in), target :: self
+      integer, intent(in)               :: idx
+      class(*), pointer                 :: ptr
+    end function list_ref
+
+    module subroutine list_get_raw(self, idx, val, stat)
+      class(list_t), intent(in)          :: self
+      integer, intent(in)                :: idx
+      class(*), allocatable, intent(out) :: val
+      integer, intent(out), optional     :: stat
+    end subroutine list_get_raw
+
+    module subroutine list_get_i1(self, idx, val, stat)
+      class(list_t), intent(in)      :: self
+      integer, intent(in)            :: idx
+      integer(i1), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine list_get_i1
+
+    module subroutine list_get_i2(self, idx, val, stat)
+      class(list_t), intent(in)      :: self
+      integer, intent(in)            :: idx
+      integer(i2), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine list_get_i2
+
+    module subroutine list_get_i4(self, idx, val, stat)
+      class(list_t), intent(in)      :: self
+      integer, intent(in)            :: idx
+      integer(i4), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine list_get_i4
+
+    module subroutine list_get_i8(self, idx, val, stat)
+      class(list_t), intent(in)      :: self
+      integer, intent(in)            :: idx
+      integer(i8), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine list_get_i8
+
+    module subroutine list_get_r4(self, idx, val, stat)
+      class(list_t), intent(in)      :: self
+      integer, intent(in)            :: idx
+      real(r4), intent(out)          :: val
+      integer, intent(out), optional :: stat
+    end subroutine list_get_r4
+
+    module subroutine list_get_r8(self, idx, val, stat)
+      class(list_t), intent(in)      :: self
+      integer, intent(in)            :: idx
+      real(r8), intent(out)          :: val
+      integer, intent(out), optional :: stat
+    end subroutine list_get_r8
+
+#ifdef FORTRAN_CONTAINER_HAS_REAL128
+    module subroutine list_get_r16(self, idx, val, stat)
+      class(list_t), intent(in)      :: self
+      integer, intent(in)            :: idx
+      real(r16), intent(out)         :: val
+      integer, intent(out), optional :: stat
+    end subroutine list_get_r16
+
+    module subroutine list_get_c16(self, idx, val, stat)
+      class(list_t), intent(in)      :: self
+      integer, intent(in)            :: idx
+      complex(r16), intent(out)      :: val
+      integer, intent(out), optional :: stat
+    end subroutine list_get_c16
+#endif
+
+    module subroutine list_get_c4(self, idx, val, stat)
+      class(list_t), intent(in)      :: self
+      integer, intent(in)            :: idx
+      complex(r4), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine list_get_c4
+
+    module subroutine list_get_c8(self, idx, val, stat)
+      class(list_t), intent(in)      :: self
+      integer, intent(in)            :: idx
+      complex(r8), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine list_get_c8
+
+    module subroutine list_get_logical(self, idx, val, stat)
+      class(list_t), intent(in)      :: self
+      integer, intent(in)            :: idx
+      logical, intent(out)           :: val
+      integer, intent(out), optional :: stat
+    end subroutine list_get_logical
+
+    module subroutine list_get_char(self, idx, val, stat)
+      class(list_t), intent(in)                  :: self
+      integer, intent(in)                        :: idx
+      character(len=:), allocatable, intent(out) :: val
+      integer, intent(out), optional             :: stat
+    end subroutine list_get_char
+
+    module subroutine list_get_string(self, idx, val, stat)
+      class(list_t), intent(in)      :: self
+      integer, intent(in)            :: idx
+      type(string_t), intent(out)    :: val
+      integer, intent(out), optional :: stat
+    end subroutine list_get_string
+
+    module subroutine list_get_any(self, idx, val, stat)
+      class(list_t), intent(in)      :: self
+      integer, intent(in)            :: idx
+      type(any_t), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine list_get_any
+
+    module subroutine list_get_list(self, idx, val, stat)
+      class(list_t), intent(in)      :: self
+      integer, intent(in)            :: idx
+      type(list_t), intent(out)      :: val
+      integer, intent(out), optional :: stat
+    end subroutine list_get_list
+
+    module subroutine list_get_tuple(self, idx, val, stat)
+      class(list_t), intent(in)      :: self
+      integer, intent(in)            :: idx
+      type(tuple_t), intent(out)     :: val
+      integer, intent(out), optional :: stat
+    end subroutine list_get_tuple
+
+    module function list_contains(self, val) result(found)
+      class(list_t), intent(in) :: self
+      class(*), intent(in)      :: val
+      logical                   :: found
+    end function list_contains
+
+    module function list_index(self, val, start, end) result(idx)
+      class(list_t), intent(in)     :: self
+      class(*), intent(in)          :: val
+      integer, intent(in), optional :: start, end
+      integer                       :: idx
+    end function list_index
+
+    module function list_count(self, val) result(cnt)
+      class(list_t), intent(in) :: self
+      class(*), intent(in)      :: val
+      integer                   :: cnt
+    end function list_count
+
+    module subroutine list_append(self, val)
+      class(list_t), intent(inout) :: self
+      class(*), intent(in)         :: val
+    end subroutine list_append
+
+    module subroutine list_extend_list(self, other)
+      class(list_t), intent(inout) :: self
+      type(list_t), intent(in)     :: other
+    end subroutine list_extend_list
+
+    module subroutine list_extend_tuple(self, other)
+      class(list_t), intent(inout) :: self
+      type(tuple_t), intent(in)    :: other
+    end subroutine list_extend_tuple
+
+    module subroutine list_extend_any_arr(self, items)
+      class(list_t), intent(inout) :: self
+      type(any_t), intent(in)      :: items(:)
+    end subroutine list_extend_any_arr
+
+    module subroutine list_insert(self, idx, val)
+      class(list_t), intent(inout) :: self
+      integer, intent(in)          :: idx
+      class(*), intent(in)         :: val
+    end subroutine list_insert
+
+    module subroutine list_set(self, idx, val, stat)
+      class(list_t), intent(inout)   :: self
+      integer, intent(in)            :: idx
+      class(*), intent(in)           :: val
+      integer, intent(out), optional :: stat
+    end subroutine list_set
+
+    module subroutine list_pop(self, idx, val, stat)
+      class(list_t), intent(inout)      :: self
+      integer, intent(in), optional     :: idx
+      type(any_t), intent(out), optional :: val
+      integer, intent(out), optional    :: stat
+    end subroutine list_pop
+
+    module subroutine list_remove(self, val, stat)
+      class(list_t), intent(inout)   :: self
+      class(*), intent(in)           :: val
+      integer, intent(out), optional :: stat
+    end subroutine list_remove
+
+    module subroutine list_erase(self, start, end, stat)
+      class(list_t), intent(inout)   :: self
+      integer, intent(in)            :: start
+      integer, intent(in), optional  :: end
+      integer, intent(out), optional :: stat
+    end subroutine list_erase
+
+    module subroutine list_clear(self)
+      class(list_t), intent(inout) :: self
+    end subroutine list_clear
+
+    module subroutine list_reverse(self)
+      class(list_t), intent(inout) :: self
+    end subroutine list_reverse
+
+    module subroutine list_sort(self, reverse, stat)
+      class(list_t), intent(inout)   :: self
+      logical, intent(in), optional  :: reverse
+      integer, intent(out), optional :: stat
+    end subroutine list_sort
+
+    module subroutine list_reserve(self, cap)
+      class(list_t), intent(inout) :: self
+      integer, intent(in)          :: cap
+    end subroutine list_reserve
+
+    module subroutine list_shrink_to_fit(self)
+      class(list_t), intent(inout) :: self
+    end subroutine list_shrink_to_fit
+
+    module function list_copy(self) result(res)
+      class(list_t), intent(in) :: self
+      type(list_t)              :: res
+    end function list_copy
+
+    module function list_slice(self, start, end, step) result(res)
+      class(list_t), intent(in)     :: self
+      integer, intent(in), optional :: start, end, step
+      type(list_t)                  :: res
+    end function list_slice
+
+    module function list_to_tuple(self) result(res)
+      class(list_t), intent(in) :: self
+      type(tuple_t)             :: res
+    end function list_to_tuple
+
+    module recursive function list_repr(self) result(s)
+      class(list_t), intent(in) :: self
+      type(string_t)            :: s
+    end function list_repr
+
+    module function list_concat(lhs, rhs) result(res)
+      class(list_t), intent(in) :: lhs, rhs
+      type(list_t)              :: res
+    end function list_concat
+
+    module function list_mul_int(lhs, n) result(res)
+      class(list_t), intent(in) :: lhs
+      integer, intent(in)       :: n
+      type(list_t)              :: res
+    end function list_mul_int
+
+    module function int_mul_list(n, rhs) result(res)
+      integer, intent(in)       :: n
+      class(list_t), intent(in) :: rhs
+      type(list_t)              :: res
+    end function int_mul_list
+
+    module recursive subroutine list_compare(lhs, rhs, cmp, stat)
+      class(list_t), intent(in) :: lhs, rhs
+      integer, intent(out)      :: cmp, stat
+    end subroutine list_compare
+
+    module recursive function list_eq(lhs, rhs) result(eq)
+      class(list_t), intent(in) :: lhs, rhs
+      logical                   :: eq
+    end function list_eq
+
+    module recursive function list_ne(lhs, rhs) result(ne)
+      class(list_t), intent(in) :: lhs, rhs
+      logical                   :: ne
+    end function list_ne
+
+    module recursive function list_lt(lhs, rhs) result(lt)
+      class(list_t), intent(in) :: lhs, rhs
+      logical                   :: lt
+    end function list_lt
+
+    module recursive function list_le(lhs, rhs) result(le)
+      class(list_t), intent(in) :: lhs, rhs
+      logical                   :: le
+    end function list_le
+
+    module recursive function list_gt(lhs, rhs) result(gt)
+      class(list_t), intent(in) :: lhs, rhs
+      logical                   :: gt
+    end function list_gt
+
+    module recursive function list_ge(lhs, rhs) result(ge)
+      class(list_t), intent(in) :: lhs, rhs
+      logical                   :: ge
+    end function list_ge
+
+    module subroutine list_write_formatted(dtv, unit, iotype, v_list, iostat, iomsg)
+      class(list_t), intent(in)       :: dtv
+      integer, intent(in)             :: unit
+      character(len=*), intent(in)    :: iotype
+      integer, intent(in)             :: v_list(:)
+      integer, intent(out)            :: iostat
+      character(len=*), intent(inout) :: iomsg
+    end subroutine list_write_formatted
+  end interface
+
+  !--- Submodule: container_tuple ---
+  interface
+    module pure function tuple_empty() result(res)
+      type(tuple_t) :: res
+    end function tuple_empty
+
+    module function tuple_from_any_arr(items) result(res)
+      type(any_t), intent(in) :: items(:)
+      type(tuple_t)           :: res
+    end function tuple_from_any_arr
+
+    module function tuple_from_list(lst) result(res)
+      type(list_t), intent(in) :: lst
+      type(tuple_t)            :: res
+    end function tuple_from_list
+
+    module function tuple_from_i4_arr(arr) result(res)
+      integer(i4), intent(in) :: arr(:)
+      type(tuple_t)           :: res
+    end function tuple_from_i4_arr
+
+    module function tuple_from_i8_arr(arr) result(res)
+      integer(i8), intent(in) :: arr(:)
+      type(tuple_t)           :: res
+    end function tuple_from_i8_arr
+
+    module function tuple_from_r4_arr(arr) result(res)
+      real(r4), intent(in) :: arr(:)
+      type(tuple_t)        :: res
+    end function tuple_from_r4_arr
+
+    module function tuple_from_r8_arr(arr) result(res)
+      real(r8), intent(in) :: arr(:)
+      type(tuple_t)        :: res
+    end function tuple_from_r8_arr
+
+    module function tuple_from_str_arr(arr) result(res)
+      type(string_t), intent(in) :: arr(:)
+      type(tuple_t)              :: res
+    end function tuple_from_str_arr
+
+    module function tuple_of(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12) result(res)
+      class(*), intent(in), optional :: a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12
+      type(tuple_t)                  :: res
+    end function tuple_of
+
+    module pure function tuple_len(self) result(n)
+      class(tuple_t), intent(in) :: self
+      integer                    :: n
+    end function tuple_len
+
+    module pure function tuple_is_empty(self) result(res)
+      class(tuple_t), intent(in) :: self
+      logical                    :: res
+    end function tuple_is_empty
+
+    module function tuple_at(self, idx) result(item)
+      class(tuple_t), intent(in) :: self
+      integer, intent(in)        :: idx
+      type(any_t)                :: item
+    end function tuple_at
+
+    module function tuple_front(self) result(item)
+      class(tuple_t), intent(in) :: self
+      type(any_t)                :: item
+    end function tuple_front
+
+    module function tuple_back(self) result(item)
+      class(tuple_t), intent(in) :: self
+      type(any_t)                :: item
+    end function tuple_back
+
+    module function tuple_ref(self, idx) result(ptr)
+      class(tuple_t), intent(in), target :: self
+      integer, intent(in)                :: idx
+      class(*), pointer                  :: ptr
+    end function tuple_ref
+
+    module subroutine tuple_get_raw(self, idx, val, stat)
+      class(tuple_t), intent(in)         :: self
+      integer, intent(in)                :: idx
+      class(*), allocatable, intent(out) :: val
+      integer, intent(out), optional     :: stat
+    end subroutine tuple_get_raw
+
+    module subroutine tuple_get_i1(self, idx, val, stat)
+      class(tuple_t), intent(in)     :: self
+      integer, intent(in)            :: idx
+      integer(i1), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine tuple_get_i1
+
+    module subroutine tuple_get_i2(self, idx, val, stat)
+      class(tuple_t), intent(in)     :: self
+      integer, intent(in)            :: idx
+      integer(i2), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine tuple_get_i2
+
+    module subroutine tuple_get_i4(self, idx, val, stat)
+      class(tuple_t), intent(in)     :: self
+      integer, intent(in)            :: idx
+      integer(i4), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine tuple_get_i4
+
+    module subroutine tuple_get_i8(self, idx, val, stat)
+      class(tuple_t), intent(in)     :: self
+      integer, intent(in)            :: idx
+      integer(i8), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine tuple_get_i8
+
+    module subroutine tuple_get_r4(self, idx, val, stat)
+      class(tuple_t), intent(in)     :: self
+      integer, intent(in)            :: idx
+      real(r4), intent(out)          :: val
+      integer, intent(out), optional :: stat
+    end subroutine tuple_get_r4
+
+    module subroutine tuple_get_r8(self, idx, val, stat)
+      class(tuple_t), intent(in)     :: self
+      integer, intent(in)            :: idx
+      real(r8), intent(out)          :: val
+      integer, intent(out), optional :: stat
+    end subroutine tuple_get_r8
+
+#ifdef FORTRAN_CONTAINER_HAS_REAL128
+    module subroutine tuple_get_r16(self, idx, val, stat)
+      class(tuple_t), intent(in)     :: self
+      integer, intent(in)            :: idx
+      real(r16), intent(out)         :: val
+      integer, intent(out), optional :: stat
+    end subroutine tuple_get_r16
+
+    module subroutine tuple_get_c16(self, idx, val, stat)
+      class(tuple_t), intent(in)     :: self
+      integer, intent(in)            :: idx
+      complex(r16), intent(out)      :: val
+      integer, intent(out), optional :: stat
+    end subroutine tuple_get_c16
+#endif
+
+    module subroutine tuple_get_c4(self, idx, val, stat)
+      class(tuple_t), intent(in)     :: self
+      integer, intent(in)            :: idx
+      complex(r4), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine tuple_get_c4
+
+    module subroutine tuple_get_c8(self, idx, val, stat)
+      class(tuple_t), intent(in)     :: self
+      integer, intent(in)            :: idx
+      complex(r8), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine tuple_get_c8
+
+    module subroutine tuple_get_logical(self, idx, val, stat)
+      class(tuple_t), intent(in)     :: self
+      integer, intent(in)            :: idx
+      logical, intent(out)           :: val
+      integer, intent(out), optional :: stat
+    end subroutine tuple_get_logical
+
+    module subroutine tuple_get_char(self, idx, val, stat)
+      class(tuple_t), intent(in)                 :: self
+      integer, intent(in)                        :: idx
+      character(len=:), allocatable, intent(out) :: val
+      integer, intent(out), optional             :: stat
+    end subroutine tuple_get_char
+
+    module subroutine tuple_get_string(self, idx, val, stat)
+      class(tuple_t), intent(in)     :: self
+      integer, intent(in)            :: idx
+      type(string_t), intent(out)    :: val
+      integer, intent(out), optional :: stat
+    end subroutine tuple_get_string
+
+    module subroutine tuple_get_any(self, idx, val, stat)
+      class(tuple_t), intent(in)     :: self
+      integer, intent(in)            :: idx
+      type(any_t), intent(out)       :: val
+      integer, intent(out), optional :: stat
+    end subroutine tuple_get_any
+
+    module subroutine tuple_get_list(self, idx, val, stat)
+      class(tuple_t), intent(in)     :: self
+      integer, intent(in)            :: idx
+      type(list_t), intent(out)      :: val
+      integer, intent(out), optional :: stat
+    end subroutine tuple_get_list
+
+    module subroutine tuple_get_tuple(self, idx, val, stat)
+      class(tuple_t), intent(in)     :: self
+      integer, intent(in)            :: idx
+      type(tuple_t), intent(out)     :: val
+      integer, intent(out), optional :: stat
+    end subroutine tuple_get_tuple
+
+    module function tuple_contains(self, val) result(found)
+      class(tuple_t), intent(in) :: self
+      class(*), intent(in)       :: val
+      logical                    :: found
+    end function tuple_contains
+
+    module function tuple_index(self, val, start, end) result(idx)
+      class(tuple_t), intent(in)    :: self
+      class(*), intent(in)          :: val
+      integer, intent(in), optional :: start, end
+      integer                       :: idx
+    end function tuple_index
+
+    module function tuple_count(self, val) result(cnt)
+      class(tuple_t), intent(in) :: self
+      class(*), intent(in)       :: val
+      integer                    :: cnt
+    end function tuple_count
+
+    module function tuple_slice(self, start, end, step) result(res)
+      class(tuple_t), intent(in)    :: self
+      integer, intent(in), optional :: start, end, step
+      type(tuple_t)                 :: res
+    end function tuple_slice
+
+    module subroutine tuple_unpack(self, a1, a2, a3, a4, a5, a6, a7, a8, stat)
+      class(tuple_t), intent(in)         :: self
+      type(any_t), intent(out)           :: a1
+      type(any_t), intent(out), optional :: a2, a3, a4, a5, a6, a7, a8
+      integer, intent(out), optional     :: stat
+    end subroutine tuple_unpack
+
+    module function tuple_to_list(self) result(res)
+      class(tuple_t), intent(in) :: self
+      type(list_t)               :: res
+    end function tuple_to_list
+
+    module recursive function tuple_is_hashable(self) result(res)
+      class(tuple_t), intent(in) :: self
+      logical                    :: res
+    end function tuple_is_hashable
+
+    module recursive function tuple_hash(self, stat) result(h)
+      class(tuple_t), intent(in)     :: self
+      integer, intent(out), optional :: stat
+      integer(i8)                    :: h
+    end function tuple_hash
+
+    module recursive function tuple_repr(self) result(s)
+      class(tuple_t), intent(in) :: self
+      type(string_t)             :: s
+    end function tuple_repr
+
+    module function tuple_concat(lhs, rhs) result(res)
+      class(tuple_t), intent(in) :: lhs, rhs
+      type(tuple_t)              :: res
+    end function tuple_concat
+
+    module function tuple_mul_int(lhs, n) result(res)
+      class(tuple_t), intent(in) :: lhs
+      integer, intent(in)        :: n
+      type(tuple_t)              :: res
+    end function tuple_mul_int
+
+    module function int_mul_tuple(n, rhs) result(res)
+      integer, intent(in)        :: n
+      class(tuple_t), intent(in) :: rhs
+      type(tuple_t)              :: res
+    end function int_mul_tuple
+
+    module recursive subroutine tuple_compare(lhs, rhs, cmp, stat)
+      class(tuple_t), intent(in) :: lhs, rhs
+      integer, intent(out)       :: cmp, stat
+    end subroutine tuple_compare
+
+    module recursive function tuple_eq(lhs, rhs) result(eq)
+      class(tuple_t), intent(in) :: lhs, rhs
+      logical                    :: eq
+    end function tuple_eq
+
+    module recursive function tuple_ne(lhs, rhs) result(ne)
+      class(tuple_t), intent(in) :: lhs, rhs
+      logical                    :: ne
+    end function tuple_ne
+
+    module recursive function tuple_lt(lhs, rhs) result(lt)
+      class(tuple_t), intent(in) :: lhs, rhs
+      logical                    :: lt
+    end function tuple_lt
+
+    module recursive function tuple_le(lhs, rhs) result(le)
+      class(tuple_t), intent(in) :: lhs, rhs
+      logical                    :: le
+    end function tuple_le
+
+    module recursive function tuple_gt(lhs, rhs) result(gt)
+      class(tuple_t), intent(in) :: lhs, rhs
+      logical                    :: gt
+    end function tuple_gt
+
+    module recursive function tuple_ge(lhs, rhs) result(ge)
+      class(tuple_t), intent(in) :: lhs, rhs
+      logical                    :: ge
+    end function tuple_ge
+
+    module subroutine tuple_write_formatted(dtv, unit, iotype, v_list, iostat, iomsg)
+      class(tuple_t), intent(in)      :: dtv
+      integer, intent(in)             :: unit
+      character(len=*), intent(in)    :: iotype
+      integer, intent(in)             :: v_list(:)
+      integer, intent(out)            :: iostat
+      character(len=*), intent(inout) :: iomsg
+    end subroutine tuple_write_formatted
+  end interface
+
+end module container_types

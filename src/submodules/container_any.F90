@@ -103,8 +103,42 @@ contains
     class(*), intent(in)               :: val
 
     select type (v => val)
+    type is (integer(i1))
+      allocate(dst, source=v)
+    type is (integer(i2))
+      allocate(dst, source=v)
+    type is (integer(i4))
+      allocate(dst, source=v)
+    type is (integer(i8))
+      allocate(dst, source=v)
+    type is (real(r4))
+      allocate(dst, source=v)
+    type is (real(r8))
+      allocate(dst, source=v)
+#ifdef FORTRAN_CONTAINER_HAS_REAL128
+    type is (real(r16))
+      allocate(dst, source=v)
+    type is (complex(r16))
+      allocate(dst, source=v)
+#endif
+    type is (complex(r4))
+      allocate(dst, source=v)
+    type is (complex(r8))
+      allocate(dst, source=v)
+    type is (logical)
+      allocate(dst, source=v)
     type is (character(len=*))
-      allocate(dst, source=string_t(v))
+      allocate(string_t :: dst)
+      select type (d => dst)
+      type is (string_t)
+        d = v
+      end select
+    type is (string_t)
+      allocate(string_t :: dst)
+      select type (d => dst)
+      type is (string_t)
+        d = v
+      end select
     type is (list_t)
       allocate(list_t :: dst)
       select type (d => dst)
@@ -118,7 +152,7 @@ contains
         d = v
       end select
     class default
-      allocate(dst, source=v)
+      allocate(dst, source=val)
     end select
   end subroutine any_box_raw
 

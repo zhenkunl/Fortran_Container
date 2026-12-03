@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.name }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: gfortran-13
+            os: ubuntu-24.04
+            compiler: gcc
+            version: '13'
+          - name: gfortran-14
+            os: ubuntu-24.04
+            compiler: gcc
+            version: '14'
+          - name: intel-ifx-2025.0
+            os: ubuntu-24.04
+            compiler: intel
+            version: '2025.0'
+          - name: llvm-flang-21
+            os: ubuntu-24.04
+            compiler: flang
+            version: '21'
+          - name: macos-gfortran
+            os: macos-latest
+            compiler: gcc
+            version: 'latest'
+
+    steps:
+      - name: Checkout repository (with submodules)
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Set up Fortran compiler
+        uses: fortran-lang/setup-fortran@v1
+        id: setup-fortran
+        with:
+          compiler: ${{ matrix.compiler }}
+          version: ${{ matrix.version }}
+
+      - name: Print toolchain versions
+        shell: bash
+        run: |
+          echo "FC=${FC}"
+          ${FC} --version
+          cmake --version
+
+      - name: Configure, build, and test (Debug)
+        shell: bash
+        run: |
+          cmake -B build-debug \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DBUILD_TESTING=ON
+          cmake --build build-debug -j
+          ctest --test-dir build-debug --output-on-failure -V
+
+      - name: Configure, build, and test (Release)
+        shell: bash
+        run: |
+          cmake -B build-release \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=ON
+          cmake --build build-release -j
+          ctest --test-dir build-release --output-on-failure
+
+      - name: Verify CMake install and find_package consumption
+        shell: bash
+        run: |
+          cmake --install build-release --prefix "${RUNNER_TEMP}/install"
+          mkdir -p "${RUNNER_TEMP}/consumer"
+          cat > "${RUNNER_TEMP}/consumer/CMakeLists.txt" << 'EOF'
+          cmake_minimum_required(VERSION 3.12)
+          project(container_consumer LANGUAGES Fortran)
+          find_package(fortran_container 1.0 REQUIRED)
+          add_executable(demo demo.F90)
+          target_link_libraries(demo PRIVATE fortran_container::fortran_container)
+          EOF
+          cat > "${RUNNER_TEMP}/consumer/demo.F90" << 'EOF'
+          program demo
+            use iso_fortran_env, only: r8 => real64
+            use container, only: any, list_t, tuple_t, list_of, tuple_of
+            implicit none
+            type(list_t)  :: lst
+            type(tuple_t) :: tup
+            lst = list_of(1, 'hello', 3.14_r8)
+            tup = tuple_of('a', 42)
+            call lst%append(tup)
+            if (lst%len() /= 4) error stop 1
+            if (lst%at(1)%as_int() /= 1) error stop 2
+            print '(dt)', lst
+          end program
+          EOF
+          cmake -S "${RUNNER_TEMP}/consumer" -B "${RUNNER_TEMP}/consumer/build" \
+            -DCMAKE_PREFIX_PATH="${RUNNER_TEMP}/install"
+          cmake --build "${RUNNER_TEMP}/consumer/build"
+          "${RUNNER_TEMP}/consumer/build/demo"

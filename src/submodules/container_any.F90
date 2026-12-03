@@ -1182,12 +1182,12 @@ contains
 
   !--- Formatting (repr / str / DTIO) ---
 
-  module recursive function any_repr(self) result(s)
-    class(any_t), intent(in) :: self
-    type(string_t)           :: s
-    real(r8)                 :: rv
-    complex(r8)              :: cv
-    logical                  :: ok
+  recursive subroutine any_repr_impl(self, s)
+    class(any_t), intent(in)    :: self
+    type(string_t), intent(out) :: s
+    real(r8)                    :: rv
+    complex(r8)                 :: cv
+    logical                     :: ok
 
     if (.not. allocated(self%val_)) then
       s = 'None'
@@ -1224,14 +1224,26 @@ contains
     type is (string_t)
       s = quote_repr_string(v%char())
     type is (list_t)
-      s = v%repr()
+      call list_repr_sub(v, s)
     type is (tuple_t)
-      s = v%repr()
+      call tuple_repr_sub(v, s)
     class is (hashable_t)
       s = v%repr()
     class default
       s = '<object>'
     end select
+  end subroutine any_repr_impl
+
+  module recursive subroutine any_repr_sub(self, s)
+    class(any_t), intent(in)    :: self
+    type(string_t), intent(out) :: s
+    call any_repr_impl(self, s)
+  end subroutine any_repr_sub
+
+  module recursive function any_repr(self) result(s)
+    class(any_t), intent(in) :: self
+    type(string_t)           :: s
+    call any_repr_impl(self, s)
   end function any_repr
 
   module recursive function any_str(self) result(s)
@@ -1245,7 +1257,7 @@ contains
         return
       end select
     end if
-    s = any_repr(self)
+    call any_repr_impl(self, s)
   end function any_str
 
   module subroutine any_clear(self)
@@ -1263,7 +1275,7 @@ contains
     type(string_t)                  :: txt
     character(len=64)               :: fmt_str
 
-    txt = dtv%repr()
+    call any_repr_sub(dtv, txt)
     iostat = 0
     if (len(iotype) >= 2) then
       if (iotype(1:2) == 'DT' .and. size(v_list) >= 1) then

@@ -932,10 +932,11 @@ contains
     end do
   end function list_to_tuple
 
-  module recursive function list_repr(self) result(s)
-    class(list_t), intent(in) :: self
-    type(string_t)            :: s
-    integer                   :: i
+  recursive subroutine list_repr_impl(self, s)
+    class(list_t), intent(in)   :: self
+    type(string_t), intent(out) :: s
+    integer                     :: i
+    type(string_t)              :: elem_s
 
     if (self%size_ <= 0) then
       s = '[]'
@@ -945,9 +946,22 @@ contains
     s = '['
     do i = 1, self%size_
       if (i > 1) call s%append(', ')
-      call s%append(self%data_(i)%repr())
+      call any_repr_sub(self%data_(i), elem_s)
+      call s%append(elem_s)
     end do
     call s%append(']')
+  end subroutine list_repr_impl
+
+  module recursive subroutine list_repr_sub(self, s)
+    class(list_t), intent(in)   :: self
+    type(string_t), intent(out) :: s
+    call list_repr_impl(self, s)
+  end subroutine list_repr_sub
+
+  module recursive function list_repr(self) result(s)
+    class(list_t), intent(in) :: self
+    type(string_t)            :: s
+    call list_repr_impl(self, s)
   end function list_repr
 
   !--- Operators ---
@@ -1121,7 +1135,7 @@ contains
     type(string_t)                  :: txt
     character(len=64)               :: fmt_str
 
-    txt = dtv%repr()
+    call list_repr_sub(dtv, txt)
     iostat = 0
     if (len(iotype) >= 2) then
       if (iotype(1:2) == 'DT' .and. size(v_list) >= 1) then

@@ -98,6 +98,30 @@ contains
     s = string_t(trim(adjustl(buf)))
   end function format_real64
 
+  recursive subroutine any_box_raw(dst, val)
+    class(*), allocatable, intent(out) :: dst
+    class(*), intent(in)               :: val
+
+    select type (v => val)
+    type is (character(len=*))
+      allocate(dst, source=string_t(v))
+    type is (list_t)
+      allocate(list_t :: dst)
+      select type (d => dst)
+      type is (list_t)
+        d = v
+      end select
+    type is (tuple_t)
+      allocate(tuple_t :: dst)
+      select type (d => dst)
+      type is (tuple_t)
+        d = v
+      end select
+    class default
+      allocate(dst, source=v)
+    end select
+  end subroutine any_box_raw
+
   !--- Constructors ---
 
   module function any(val) result(res)
@@ -106,11 +130,9 @@ contains
 
     select type (v => val)
     type is (any_t)
-      if (allocated(v%val_)) allocate(res%val_, source=v%val_)
-    type is (character(len=*))
-      allocate(res%val_, source=string_t(v))
+      if (allocated(v%val_)) call any_box_raw(res%val_, v%val_)
     class default
-      allocate(res%val_, source=v)
+      call any_box_raw(res%val_, v)
     end select
   end function any
 
@@ -120,6 +142,19 @@ contains
   end function none_val
 
   !--- Value assignment ---
+
+  module recursive subroutine any_assign_any(lhs, rhs)
+    class(any_t), intent(inout) :: lhs
+    class(any_t), intent(in)    :: rhs
+    class(*), allocatable       :: tmp
+
+    if (allocated(rhs%val_)) then
+      call any_box_raw(tmp, rhs%val_)
+      call move_alloc(tmp, lhs%val_)
+    else
+      if (allocated(lhs%val_)) deallocate(lhs%val_)
+    end if
+  end subroutine any_assign_any
 
   module subroutine any_assign_i1(lhs, rhs)
     class(any_t), intent(out) :: lhs
@@ -201,16 +236,22 @@ contains
     allocate(lhs%val_, source=rhs)
   end subroutine any_assign_string
 
-  module subroutine any_assign_list(lhs, rhs)
-    class(any_t), intent(out) :: lhs
-    type(list_t), intent(in)  :: rhs
-    allocate(lhs%val_, source=rhs)
+  module recursive subroutine any_assign_list(lhs, rhs)
+    class(any_t), intent(inout) :: lhs
+    type(list_t), intent(in)    :: rhs
+    class(*), allocatable       :: tmp
+
+    call any_box_raw(tmp, rhs)
+    call move_alloc(tmp, lhs%val_)
   end subroutine any_assign_list
 
-  module subroutine any_assign_tuple(lhs, rhs)
-    class(any_t), intent(out) :: lhs
-    type(tuple_t), intent(in) :: rhs
-    allocate(lhs%val_, source=rhs)
+  module recursive subroutine any_assign_tuple(lhs, rhs)
+    class(any_t), intent(inout) :: lhs
+    type(tuple_t), intent(in)   :: rhs
+    class(*), allocatable       :: tmp
+
+    call any_box_raw(tmp, rhs)
+    call move_alloc(tmp, lhs%val_)
   end subroutine any_assign_tuple
 
   !--- Comparison & Equality ---
@@ -859,7 +900,7 @@ contains
     integer, intent(out), optional     :: stat
 
     if (allocated(self%val_)) then
-      allocate(val, source=self%val_)
+      call any_box_raw(val, self%val_)
       if (present(stat)) stat = CONTAINER_OK
     else
       if (present(stat)) stat = CONTAINER_ERR_EMPTY

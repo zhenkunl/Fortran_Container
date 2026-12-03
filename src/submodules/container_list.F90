@@ -952,6 +952,26 @@ contains
 
   !--- Operators ---
 
+  module recursive subroutine list_assign_list(lhs, rhs)
+    class(list_t), intent(inout) :: lhs
+    class(list_t), intent(in)    :: rhs
+    type(any_t), allocatable     :: tmp(:)
+    integer                      :: n, i
+
+    n = rhs%size_
+    if (n > 0) then
+      allocate(tmp(n))
+      do i = 1, n
+        tmp(i) = rhs%data_(i)
+      end do
+      call move_alloc(tmp, lhs%data_)
+      lhs%size_ = n
+    else
+      if (allocated(lhs%data_)) deallocate(lhs%data_)
+      lhs%size_ = 0
+    end if
+  end subroutine list_assign_list
+
   module function list_concat(lhs, rhs) result(res)
     class(list_t), intent(in) :: lhs, rhs
     type(list_t)              :: res

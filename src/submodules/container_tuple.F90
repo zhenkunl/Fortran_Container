@@ -709,6 +709,24 @@ contains
 
   !--- Operators ---
 
+  module recursive subroutine tuple_assign_tuple(lhs, rhs)
+    class(tuple_t), intent(inout) :: lhs
+    class(tuple_t), intent(in)    :: rhs
+    type(any_t), allocatable      :: tmp(:)
+    integer                       :: n, i
+
+    n = rhs%len()
+    if (n > 0) then
+      allocate(tmp(n))
+      do i = 1, n
+        tmp(i) = rhs%data_(i)
+      end do
+      call move_alloc(tmp, lhs%data_)
+    else
+      if (allocated(lhs%data_)) deallocate(lhs%data_)
+    end if
+  end subroutine tuple_assign_tuple
+
   module function tuple_concat(lhs, rhs) result(res)
     class(tuple_t), intent(in) :: lhs, rhs
     type(tuple_t)              :: res

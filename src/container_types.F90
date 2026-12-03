@@ -65,8 +65,9 @@ module container_types
   contains
     private
 
-    !--- Value assignment (preserves intrinsic any_t = any_t deep copy) ---
-    generic, public               :: assignment(=) => any_assign_i1, any_assign_i2, &
+    !--- Value assignment (explicit deep copy for cross-compiler safety) ---
+    generic, public               :: assignment(=) => any_assign_any, &
+                                                      any_assign_i1, any_assign_i2, &
                                                       any_assign_i4, any_assign_i8, &
                                                       any_assign_r4, any_assign_r8, &
 #ifdef FORTRAN_CONTAINER_HAS_REAL128
@@ -76,6 +77,7 @@ module container_types
                                                       any_assign_logical, any_assign_char, &
                                                       any_assign_string, any_assign_list, &
                                                       any_assign_tuple
+    procedure, private, pass(lhs) :: any_assign_any
     procedure, private, pass(lhs) :: any_assign_i1, any_assign_i2, any_assign_i4, any_assign_i8
     procedure, private, pass(lhs) :: any_assign_r4, any_assign_r8, any_assign_c4, any_assign_c8
 #ifdef FORTRAN_CONTAINER_HAS_REAL128
@@ -220,6 +222,8 @@ module container_types
     procedure, public, pass(self) :: repr     => list_repr
 
     !--- Operators ---
+    generic, public               :: assignment(=) => list_assign_list
+    procedure, private, pass(lhs) :: list_assign_list
     generic, public               :: operator(//) => list_concat
     procedure, private, pass(lhs) :: list_concat
     generic, public               :: operator(*)  => list_mul_int, int_mul_list
@@ -293,6 +297,8 @@ module container_types
     procedure, public, pass(self) :: repr        => tuple_repr
 
     !--- Operators ---
+    generic, public               :: assignment(=) => tuple_assign_tuple
+    procedure, private, pass(lhs) :: tuple_assign_tuple
     generic, public               :: operator(//) => tuple_concat
     procedure, private, pass(lhs) :: tuple_concat
     generic, public               :: operator(*)  => tuple_mul_int, int_mul_tuple
@@ -393,6 +399,11 @@ module container_types
       type(any_t) :: res
     end function none_val
 
+    module recursive subroutine any_assign_any(lhs, rhs)
+      class(any_t), intent(inout) :: lhs
+      class(any_t), intent(in)    :: rhs
+    end subroutine any_assign_any
+
     module subroutine any_assign_i1(lhs, rhs)
       class(any_t), intent(out) :: lhs
       integer(i1), intent(in)   :: rhs
@@ -460,14 +471,14 @@ module container_types
       type(string_t), intent(in) :: rhs
     end subroutine any_assign_string
 
-    module subroutine any_assign_list(lhs, rhs)
-      class(any_t), intent(out) :: lhs
-      type(list_t), intent(in)  :: rhs
+    module recursive subroutine any_assign_list(lhs, rhs)
+      class(any_t), intent(inout) :: lhs
+      type(list_t), intent(in)    :: rhs
     end subroutine any_assign_list
 
-    module subroutine any_assign_tuple(lhs, rhs)
-      class(any_t), intent(out) :: lhs
-      type(tuple_t), intent(in) :: rhs
+    module recursive subroutine any_assign_tuple(lhs, rhs)
+      class(any_t), intent(inout) :: lhs
+      type(tuple_t), intent(in)   :: rhs
     end subroutine any_assign_tuple
 
     module recursive subroutine any_compare(lhs, rhs, cmp, stat)
@@ -1108,6 +1119,11 @@ module container_types
       type(string_t)            :: s
     end function list_repr
 
+    module recursive subroutine list_assign_list(lhs, rhs)
+      class(list_t), intent(inout) :: lhs
+      class(list_t), intent(in)    :: rhs
+    end subroutine list_assign_list
+
     module function list_concat(lhs, rhs) result(res)
       class(list_t), intent(in) :: lhs, rhs
       type(list_t)              :: res
@@ -1463,6 +1479,11 @@ module container_types
       class(tuple_t), intent(in) :: self
       type(string_t)             :: s
     end function tuple_repr
+
+    module recursive subroutine tuple_assign_tuple(lhs, rhs)
+      class(tuple_t), intent(inout) :: lhs
+      class(tuple_t), intent(in)    :: rhs
+    end subroutine tuple_assign_tuple
 
     module function tuple_concat(lhs, rhs) result(res)
       class(tuple_t), intent(in) :: lhs, rhs
